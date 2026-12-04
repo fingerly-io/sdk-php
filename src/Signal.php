@@ -86,6 +86,7 @@ final class Signal
     public const PROBE_ERRORS = 'probe_errors';
     public const CUSTOM_ROOT_CA = 'custom_root_ca';
     public const SECONDARY_USER_PROFILE = 'secondary_user_profile';
+    public const PRIVATE_PROFILE = 'private_profile';
 
     // Signal groups whose name is not also a detector's.
     public const DATACENTER_PROXY = 'datacenter_proxy';
@@ -166,6 +167,7 @@ final class Signal
         self::PROBE_ERRORS,
         self::CUSTOM_ROOT_CA,
         self::SECONDARY_USER_PROFILE,
+        self::PRIVATE_PROFILE,
         self::DATACENTER_PROXY,
         self::VPN,
         self::IP_BLOCKLIST,
