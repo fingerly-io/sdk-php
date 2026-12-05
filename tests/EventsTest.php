@@ -48,7 +48,7 @@ final class EventsTest extends TestCase
         $this->server = TestServer::always(200, Fixtures::event('req/../secret'));
         $this->client()->events->get('req/../secret?x=1');
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('/api/v1/events/req%2F..%2Fsecret%3Fx%3D1', $request['path']);
         self::assertSame('', $request['query']);
     }
@@ -71,7 +71,7 @@ final class EventsTest extends TestCase
                 self::assertNotSame('', $e->getMessage());
             }
         }
-        self::assertSame(0, $this->server->requestCount(), 'a dot-segment request id was sent');
+        self::assertSame(0, $this->server()->requestCount(), 'a dot-segment request id was sent');
     }
 
     /** Only a whole dot segment is refused: a dot inside an id is ordinary. */
@@ -81,7 +81,7 @@ final class EventsTest extends TestCase
         $event = $this->client()->events->get('a.b');
 
         self::assertSame('a.b', $event->requestId);
-        self::assertSame('/api/v1/events/a.b', $this->server->first()['path']);
+        self::assertSame('/api/v1/events/a.b', $this->server()->first()['path']);
     }
 
     /** null means unscored and must never be read as zero. */
@@ -132,8 +132,8 @@ final class EventsTest extends TestCase
         $this->server = TestServer::always(200, Fixtures::page(1, 50, 0));
         $page = $this->client()->events->list();
 
-        self::assertSame('/api/v1/events', $this->server->first()['path']);
-        self::assertSame('', $this->server->first()['query']);
+        self::assertSame('/api/v1/events', $this->server()->first()['path']);
+        self::assertSame('', $this->server()->first()['query']);
         self::assertSame(1, $page->page);
         self::assertSame(50, $page->pageSize);
         self::assertSame([], $page->rows);
@@ -154,7 +154,7 @@ final class EventsTest extends TestCase
             'ai_purpose' => AiPurpose::USER_FETCH,
         ]);
 
-        $query = $this->server->first()['query'];
+        $query = $this->server()->first()['query'];
         foreach ([
             'kind=ai_bot',
             'ai_provider=OpenAI',
@@ -185,7 +185,7 @@ final class EventsTest extends TestCase
                 self::assertNotSame('', $e->getMessage());
             }
         }
-        self::assertSame(0, $this->server->requestCount(), 'an invalid filter was sent');
+        self::assertSame(0, $this->server()->requestCount(), 'an invalid filter was sent');
     }
 
     public function testRefusesAFilterItDoesNotKnow(): void
@@ -209,7 +209,7 @@ final class EventsTest extends TestCase
                 self::assertStringContainsString((string) array_key_first($query), $e->getMessage());
             }
         }
-        self::assertSame(0, $this->server->requestCount(), 'an invalid filter was sent');
+        self::assertSame(0, $this->server()->requestCount(), 'an invalid filter was sent');
     }
 
     public function testRefusesAWindowBoundThatIsNotADate(): void
@@ -237,7 +237,7 @@ final class EventsTest extends TestCase
             self::assertFalse($e->isPending());
             self::assertSame('req_trace', $e->getRequestId());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /**
@@ -260,7 +260,7 @@ final class EventsTest extends TestCase
             self::assertSame(2, $e->getRetryAfter());
             self::assertSame('req_trace', $e->getRequestId());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /** Only a 404 with the pending code is pending. */
@@ -303,13 +303,20 @@ final class EventsTest extends TestCase
         } catch (ApiException $e) {
             self::assertSame(403, $e->getStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     private function client(): Client
     {
         self::assertNotNull($this->server);
 
-        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

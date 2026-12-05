@@ -77,8 +77,8 @@ final class ProxyHardeningTest extends TestCase
         $response = $this->proxy()->handle($this->identify(['x-fingerly-sdk-platform' => 'ios']));
 
         self::assertSame(200, $response->status);
-        self::assertSame(1, $this->server->requestCount());
-        $forwarded = $this->server->first();
+        self::assertSame(1, $this->server()->requestCount());
+        $forwarded = $this->server()->first();
         self::assertSame(self::ORIGIN, TestServer::header($forwarded, 'x-fingerly-origin'));
         self::assertSame('', TestServer::header($forwarded, 'x-fingerly-sdk-platform'));
     }
@@ -91,7 +91,7 @@ final class ProxyHardeningTest extends TestCase
 
             [$status] = $this->throughAdapter($adapter, self::PATH, ['HTTP_X_FINGERLY_SDK_PLATFORM' => 'android'], ['x-fingerly-sdk-platform' => 'android']);
             self::assertSame(200, $status, $adapter);
-            $forwarded = $this->server->first();
+            $forwarded = $this->server()->first();
             self::assertSame(self::ORIGIN, TestServer::header($forwarded, 'x-fingerly-origin'), $adapter);
             self::assertSame('', TestServer::header($forwarded, 'x-fingerly-sdk-platform'), $adapter);
         }
@@ -103,8 +103,8 @@ final class ProxyHardeningTest extends TestCase
         $response = $this->proxy()->handle($this->identify(['origin' => '', 'x-fingerly-sdk-platform' => 'flutter-ios']));
 
         self::assertSame(200, $response->status);
-        self::assertSame('flutter-ios', TestServer::header($this->server->first(), 'x-fingerly-sdk-platform'));
-        self::assertSame('', TestServer::header($this->server->first(), 'x-fingerly-origin'));
+        self::assertSame('flutter-ios', TestServer::header($this->server()->first(), 'x-fingerly-sdk-platform'));
+        self::assertSame('', TestServer::header($this->server()->first(), 'x-fingerly-origin'));
     }
 
     // Upstream option.
@@ -190,13 +190,13 @@ final class ProxyHardeningTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => strtoupper('http').substr($this->server->baseUrl(), 4).'/',
+            'upstream' => strtoupper('http').substr($this->server()->baseUrl(), 4).'/',
             'allow_insecure_loopback' => true,
             'client_ip' => static fn (ProxyRequest $r): string => self::CLIENT_IP,
         ]);
 
         self::assertSame(200, $proxy->handle($this->identify())->status);
-        self::assertSame('/api/v1/ingest', $this->server->first()['path']);
+        self::assertSame('/api/v1/ingest', $this->server()->first()['path']);
     }
 
     public function testApiVersionCannotCarryAPath(): void
@@ -231,7 +231,7 @@ final class ProxyHardeningTest extends TestCase
             }
         }
         self::assertSame([], $forwarded, implode(' ', $forwarded));
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testWithCorsOnlyAnExactOptionsIsAPreflight(): void
@@ -240,7 +240,7 @@ final class ProxyHardeningTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(),
+            'upstream' => $this->server()->baseUrl(),
             'allow_insecure_loopback' => true,
             'allowed_origins' => [self::ORIGIN],
             'client_ip' => static fn (ProxyRequest $r): string => self::CLIENT_IP,
@@ -253,7 +253,7 @@ final class ProxyHardeningTest extends TestCase
             self::assertSame('POST, OPTIONS', $response->headers['allow'] ?? null, $method);
             self::assertSame('no-store', $response->headers['cache-control'] ?? null, $method);
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testEveryAdapterRefusesALowercaseMethod(): void
@@ -267,7 +267,7 @@ final class ProxyHardeningTest extends TestCase
                 self::assertStringContainsString('no-store', $cache, "{$adapter} {$method}");
             }
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testTheCoreAnswers404ForEveryOtherSpellingOfThePath(): void
@@ -278,7 +278,7 @@ final class ProxyHardeningTest extends TestCase
             self::assertSame(404, $response->status, (string) json_encode($path));
             self::assertSame('no-store', $response->headers['cache-control'] ?? null);
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testEveryAdapterMatchesOnlyTheRawPath(): void
@@ -293,7 +293,7 @@ final class ProxyHardeningTest extends TestCase
                 }
             }
         }
-        self::assertSame(0, $this->server->requestCount(), implode(' ', $answered));
+        self::assertSame(0, $this->server()->requestCount(), implode(' ', $answered));
         self::assertSame([], $answered, implode(' ', $answered));
     }
 
@@ -319,7 +319,7 @@ final class ProxyHardeningTest extends TestCase
                 self::assertStringContainsString('no-store', $cache, "{$adapter} {$label} status {$status}");
             }
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     // Upstream answers.
@@ -337,8 +337,8 @@ final class ProxyHardeningTest extends TestCase
             self::assertArrayNotHasKey('location', $response->headers);
             self::assertArrayNotHasKey('set-cookie', $response->headers);
             self::assertSame('no-store', $response->headers['cache-control'] ?? null);
-            self::assertSame(1, $this->server->requestCount());
-            self::assertSame('/api/v1/ingest', $this->server->first()['path']);
+            self::assertSame(1, $this->server()->requestCount());
+            self::assertSame('/api/v1/ingest', $this->server()->first()['path']);
             self::assertSame([sprintf('fingerly proxy: upstream answered a redirect (%d)', $status)], $lines);
         }
     }
@@ -637,7 +637,7 @@ final class ProxyHardeningTest extends TestCase
         return new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(),
+            'upstream' => $this->server()->baseUrl(),
             'allow_insecure_loopback' => true,
             'client_ip' => static fn (ProxyRequest $request): string => self::CLIENT_IP,
             'on_error' => static function (string $line) use (&$lines): void {
@@ -665,5 +665,12 @@ final class ProxyHardeningTest extends TestCase
         }
 
         return new ProxyRequest(method: 'POST', path: $path, headers: $headers, body: '{"signals":{}}');
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

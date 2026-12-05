@@ -530,7 +530,7 @@ final class AgentSightingsTest extends TestCase
             $sightings = $this->sightings($store);
             $sightings->report(self::request('a', '198.51.100.1'), 'text/html');
             $sightings->flush();
-            self::assertLessThanOrEqual($this->now + 86400.0, $this->lastStore?->state()['resume_at'], $retryAfter.' pauses a day at most');
+            self::assertLessThanOrEqual($this->now + 86400.0, $this->lastStore->state()['resume_at'], $retryAfter.' pauses a day at most');
             $this->now += 86400;
             $sightings->flush();
             self::assertSame(2, $this->server()->requestCount(), $retryAfter.': sending resumes after a day');
@@ -1218,7 +1218,7 @@ final class AgentSightingsTest extends TestCase
         $sightings->flush();
         self::assertSame(1, $this->server()->requestCount());
         self::assertSame(['d', 'e'], array_column($this->sentItems(0), 'user_agent'));
-        self::assertSame(['items' => 0, 'bytes' => 0, 'oldest' => null], $this->lastStore?->pending(), 'the lost entries no longer count');
+        self::assertSame(['items' => 0, 'bytes' => 0, 'oldest' => null], $this->lastStore->pending(), 'the lost entries no longer count');
     }
 
     public function testAnApcuNamespaceNamesTheSdkVersion(): void
@@ -1287,7 +1287,7 @@ final class AgentSightingsTest extends TestCase
         });
         $sightings->flush();
         self::assertSame(3, $this->server()->requestCount(), 'none started after 10 seconds');
-        self::assertSame(400, $this->lastStore?->pending()['items']);
+        self::assertSame(400, $this->lastStore->pending()['items']);
     }
 
     public function testTheSendAfterTheResponseRunsAfterEveryOtherShutdownFunction(): void

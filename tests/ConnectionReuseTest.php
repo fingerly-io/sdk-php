@@ -33,14 +33,14 @@ final class ConnectionReuseTest extends TestCase
     public function testTheClientReusesOneConnection(): void
     {
         $this->server = KeepAliveServer::start(200, self::PAGE);
-        $fingerly = new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        $fingerly = new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
 
         for ($i = 0; $i < 5; ++$i) {
             $fingerly->events->list();
         }
 
-        self::assertCount(5, $this->server->requests());
-        self::assertCount(1, $this->server->connections());
+        self::assertCount(5, $this->server()->requests());
+        self::assertCount(1, $this->server()->connections());
     }
 
     public function testTheProxyReusesOneConnection(): void
@@ -52,8 +52,8 @@ final class ConnectionReuseTest extends TestCase
             self::assertSame(200, $proxy->handle($this->identify())->status);
         }
 
-        self::assertCount(5, $this->server->requests());
-        self::assertCount(1, $this->server->connections());
+        self::assertCount(5, $this->server()->requests());
+        self::assertCount(1, $this->server()->connections());
     }
 
     /** The handle is reused, so nothing of one request may reach the next. */
@@ -65,7 +65,7 @@ final class ConnectionReuseTest extends TestCase
         $proxy->handle($this->identify(['idempotency-key' => 'first-only', 'content-type' => 'text/plain']));
         $proxy->handle($this->identify());
 
-        [$first, $second] = $this->server->requests();
+        [$first, $second] = $this->server()->requests();
         self::assertSame('first-only', $first['headers']['idempotency-key'] ?? null);
         self::assertArrayNotHasKey('idempotency-key', $second['headers']);
         self::assertSame('application/json', $second['headers']['content-type'] ?? null);
@@ -84,11 +84,11 @@ final class ConnectionReuseTest extends TestCase
         $this->server = KeepAliveServer::start(200, self::PAGE);
 
         for ($i = 0; $i < 3; ++$i) {
-            (new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]))->events->list();
+            (new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]))->events->list();
         }
 
-        self::assertCount(3, $this->server->requests());
-        self::assertCount(1, $this->server->connections());
+        self::assertCount(3, $this->server()->requests());
+        self::assertCount(1, $this->server()->connections());
     }
 
     private function proxy(): Proxy
@@ -98,7 +98,7 @@ final class ConnectionReuseTest extends TestCase
         return new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => '/k7x2qm4a',
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => '203.0.113.7',
         ]);
     }
@@ -117,5 +117,12 @@ final class ConnectionReuseTest extends TestCase
             ], $overrides),
             body: '{"signals":{}}',
         );
+    }
+
+    private function server(): KeepAliveServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }
