@@ -42,7 +42,7 @@ final class AgentsTest extends TestCase
             new AgentSightingReport('', '2001:db8::1', signature: 's', signatureInput: 'i', signatureAgent: '"https://a"'),
         ]);
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('POST', $request['method']);
         self::assertSame('/api/v1/agents/sightings', $request['path']);
         self::assertSame(TestServer::SECRET_KEY, TestServer::header($request, 'x-api-key'));
@@ -173,6 +173,13 @@ final class AgentsTest extends TestCase
     {
         self::assertNotNull($this->server);
 
-        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

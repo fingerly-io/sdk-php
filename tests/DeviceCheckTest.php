@@ -35,7 +35,7 @@ final class DeviceCheckTest extends TestCase
         self::assertFalse($bits->bit1);
         self::assertSame('2026-10', $bits->lastUpdate);
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('POST', $request['method']);
         self::assertSame('/api/v1/events/req_1/device-check/query', $request['path']);
         self::assertSame('', $request['body']);
@@ -59,7 +59,7 @@ final class DeviceCheckTest extends TestCase
         self::assertTrue($result->bit0);
         self::assertNull($result->bit1);
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('PUT', $request['method']);
         self::assertSame('/api/v1/events/req%2F1/device-check', $request['path']);
         self::assertSame('{"bit0":true}', $request['body']);
@@ -79,7 +79,7 @@ final class DeviceCheckTest extends TestCase
                 self::assertNotSame('', $e->getMessage());
             }
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testRefusesADotSegmentRequestId(): void
@@ -107,7 +107,7 @@ final class DeviceCheckTest extends TestCase
             self::assertTrue($e->{$predicate}());
             self::assertNull($e->getAppleStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /**
@@ -140,7 +140,7 @@ final class DeviceCheckTest extends TestCase
             self::assertTrue($e->isAppleRejected());
             self::assertSame(400, $e->getAppleStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /** A 503 keeps the token, so the identical request is sent again. */
@@ -153,7 +153,7 @@ final class DeviceCheckTest extends TestCase
         $result = $this->client()->deviceCheck->write('req_1', ['bit0' => false, 'bit1' => true]);
 
         self::assertTrue($result->bit1);
-        $requests = $this->server->requests();
+        $requests = $this->server()->requests();
         self::assertCount(2, $requests);
         foreach (['method', 'path', 'body'] as $part) {
             self::assertSame($requests[0][$part], $requests[1][$part]);
@@ -171,7 +171,7 @@ final class DeviceCheckTest extends TestCase
         } catch (ApiException $e) {
             self::assertTrue($e->isDeviceCheckUnavailable());
         }
-        self::assertSame(3, $this->server->requestCount());
+        self::assertSame(3, $this->server()->requestCount());
     }
 
     /** @dataProvider unretried */
@@ -185,7 +185,7 @@ final class DeviceCheckTest extends TestCase
         } catch (ApiException $e) {
             self::assertSame($status, $e->getStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /**
@@ -225,6 +225,13 @@ final class DeviceCheckTest extends TestCase
     {
         self::assertNotNull($this->server);
 
-        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

@@ -37,14 +37,14 @@ final class VerifyTest extends TestCase
         self::assertSame('2026-11-17T10:00:00Z', $result->consumedAt);
         self::assertTrue($result->first);
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('POST', $request['method']);
         self::assertSame('/api/v1/events/req%2F1/consume', $request['path']);
         self::assertSame('', $request['body']);
         // A POST without a body still says so; some front ends answer 411.
         self::assertSame('0', TestServer::header($request, 'content-length'));
         self::assertSame(TestServer::SECRET_KEY, TestServer::header($request, 'x-api-key'));
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /** @dataProvider alreadyConsumedBodies */
@@ -65,7 +65,7 @@ final class VerifyTest extends TestCase
             self::assertStringNotContainsString(TestServer::SECRET_KEY, $e->getMessage());
             self::assertStringNotContainsString('2026-11-17', $e->getMessage());
         }
-        self::assertSame(1, $this->server->requestCount(), 'a consume was retried');
+        self::assertSame(1, $this->server()->requestCount(), 'a consume was retried');
     }
 
     /**
@@ -123,7 +123,7 @@ final class VerifyTest extends TestCase
             self::assertNotInstanceOf(EventAlreadyConsumedException::class, $e);
             self::assertTrue($e->isEventNotFound());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     public function testConsumeRefusesADotSegmentRequestId(): void
@@ -138,7 +138,7 @@ final class VerifyTest extends TestCase
             } catch (ConfigurationException) {
             }
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testVerifyOkReadsThenConsumesOnce(): void
@@ -154,7 +154,7 @@ final class VerifyTest extends TestCase
         self::assertNotNull($result->event);
         self::assertSame('vis_1', $result->event->visitorId);
 
-        $requests = $this->server->requests();
+        $requests = $this->server()->requests();
         self::assertCount(2, $requests);
         self::assertSame('GET', $requests[0]['method']);
         self::assertSame('/api/v1/events/req_1', $requests[0]['path']);
@@ -207,7 +207,7 @@ final class VerifyTest extends TestCase
         self::assertNotNull($result->event);
         self::assertSame('req_1', $result->event->requestId);
         self::assertSame(0, $this->consumeCount(), 'a failed check consumed the event');
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /**
@@ -328,7 +328,7 @@ final class VerifyTest extends TestCase
         } catch (ApiException $e) {
             self::assertSame($status, $e->getStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /** @dataProvider raised */
@@ -377,7 +377,7 @@ final class VerifyTest extends TestCase
         } catch (ConfigurationException $e) {
             self::assertNotSame('', $e->getMessage());
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /**
@@ -413,7 +413,7 @@ final class VerifyTest extends TestCase
             } catch (ConfigurationException) {
             }
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /** An RFC 3339 time this many seconds ago. */
@@ -454,7 +454,7 @@ final class VerifyTest extends TestCase
         self::assertNotNull($this->server);
 
         return count(array_filter(
-            $this->server->requests(),
+            $this->server()->requests(),
             static fn (array $request): bool => str_ends_with($request['path'], '/consume'),
         ));
     }
@@ -463,6 +463,13 @@ final class VerifyTest extends TestCase
     {
         self::assertNotNull($this->server);
 
-        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

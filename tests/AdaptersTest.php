@@ -221,7 +221,7 @@ final class AdaptersTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => static function (ProxyRequest $request) use (&$seen): string {
                 $seen[] = $request->remoteAddress;
 
@@ -259,7 +259,7 @@ final class AdaptersTest extends TestCase
         ));
 
         self::assertSame(['192.0.2.44', '192.0.2.44', '192.0.2.44'], $seen);
-        self::assertSame('192.0.2.44', TestServer::header($this->server->first(), 'x-fingerly-client-ip'));
+        self::assertSame('192.0.2.44', TestServer::header($this->server()->first(), 'x-fingerly-client-ip'));
     }
 
     /** A request for another path costs nothing: its body is never touched. */
@@ -431,7 +431,7 @@ final class AdaptersTest extends TestCase
         self::assertNotNull($this->server);
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => static fn (ProxyRequest $request): string => '203.0.113.7',
         ]);
 
@@ -485,7 +485,7 @@ final class AdaptersTest extends TestCase
         ], $rawBody), HttpKernelInterface::MAIN_REQUEST);
         $symfony->onKernelRequest($symfonyOriginlessEvent);
         self::assertSame(400, $symfonyOriginlessEvent->getResponse()?->getStatusCode());
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
 
         $psrNative = new ServerRequest('POST', 'https://shop.example.com'.self::PATH, [
             'x-api-key' => TestServer::PUBLIC_KEY,
@@ -493,7 +493,7 @@ final class AdaptersTest extends TestCase
             'x-fingerly-origin' => 'https://spoof.example',
         ], $rawBody);
         self::assertSame(200, $psr15->process($psrNative, $this->refusingHandler())->getStatusCode());
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame($rawBody, $forwarded['body']);
         self::assertSame('ios', TestServer::header($forwarded, 'x-fingerly-sdk-platform'));
         self::assertArrayNotHasKey('x-fingerly-origin', $forwarded['headers']);
@@ -506,7 +506,7 @@ final class AdaptersTest extends TestCase
         return new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => static fn (ProxyRequest $request): string => '203.0.113.7',
         ]);
     }
@@ -574,5 +574,12 @@ final class AdaptersTest extends TestCase
                 return $response;
             }
         };
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

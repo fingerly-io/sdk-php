@@ -101,7 +101,7 @@ final class ProxyTest extends TestCase
         self::assertSame(200, $response->status);
         self::assertSame(self::IDENTIFIED, $response->body);
 
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame('POST', $forwarded['method']);
         self::assertSame('/api/v1/ingest', $forwarded['path']);
         self::assertSame('{"signals":{}}', $forwarded['body']);
@@ -138,8 +138,8 @@ final class ProxyTest extends TestCase
         ));
 
         self::assertSame(200, $response->status);
-        self::assertSame('/api/v1/ingest', $this->server->first()['path']);
-        self::assertSame($rawEnvelope, $this->server->first()['body']);
+        self::assertSame('/api/v1/ingest', $this->server()->first()['path']);
+        self::assertSame($rawEnvelope, $this->server()->first()['body']);
     }
 
     /** api_version only chooses the upstream URL; the local path is the same. */
@@ -150,12 +150,12 @@ final class ProxyTest extends TestCase
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
             'api_version' => 'v2',
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => self::CLIENT_IP,
         ]);
 
         self::assertSame(200, $proxy->handle($this->identify(self::PATH))->status);
-        self::assertSame('/api/v2/ingest', $this->server->first()['path']);
+        self::assertSame('/api/v2/ingest', $this->server()->first()['path']);
     }
 
     public function testPassesOnAnIdempotencyKeyWhenTheSdkSentOne(): void
@@ -163,7 +163,7 @@ final class ProxyTest extends TestCase
         $this->server = TestServer::always(200, self::IDENTIFIED);
         $this->proxy()->handle($this->identify(self::PATH, ['idempotency-key' => 'abc-123']));
 
-        self::assertSame('abc-123', TestServer::header($this->server->first(), 'idempotency-key'));
+        self::assertSame('abc-123', TestServer::header($this->server()->first(), 'idempotency-key'));
     }
 
     /**
@@ -191,7 +191,7 @@ final class ProxyTest extends TestCase
             self::assertFalse($proxy->handles($this->identify($path)), $path.' was claimed');
         }
         self::assertSame(200, $proxy->handle($this->identify(self::PATH))->status);
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     /** Without a path the framework's route has already chosen the request. */
@@ -200,14 +200,14 @@ final class ProxyTest extends TestCase
         $this->server = TestServer::always(200, self::IDENTIFIED);
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => self::CLIENT_IP,
         ]);
 
         self::assertNull($proxy->path());
         self::assertTrue($proxy->handles($this->identify('/anything')));
         self::assertSame(200, $proxy->handle($this->identify('/anything'))->status);
-        self::assertSame('/api/v1/ingest', $this->server->first()['path']);
+        self::assertSame('/api/v1/ingest', $this->server()->first()['path']);
     }
 
     public function testRefusesEveryMethodButPost(): void
@@ -225,7 +225,7 @@ final class ProxyTest extends TestCase
         // The path is checked first, so another path is not found at all.
         $elsewhere = $this->proxy()->handle(new ProxyRequest(method: 'GET', path: '/other'));
         self::assertSame(404, $elsewhere->status);
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /** The path is matched exactly: nothing under it and nothing beside it. */
@@ -267,7 +267,7 @@ final class ProxyTest extends TestCase
             self::assertSame(404, $refusal->status, $path.' was proxied');
             self::assertSame('no-store', $refusal->headers['cache-control'] ?? null);
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /**
@@ -289,7 +289,7 @@ final class ProxyTest extends TestCase
             $request = $this->identify(self::PATH, ['x-api-key' => $presented]);
             self::assertSame(401, $proxy->handle($request)->status, $presented.' was accepted');
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /** A secret key is no proxy credential: the option is unknown and a proxy key is required. */
@@ -344,13 +344,13 @@ final class ProxyTest extends TestCase
             self::assertSame('no-store', $refused->headers['cache-control'] ?? null);
             self::assertStringNotContainsString($presented, $refused->body.json_encode($refused->headers));
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
 
         $response = $proxy->handle($this->identify(self::PATH));
 
         self::assertSame(200, $response->status);
-        self::assertSame(1, $this->server->requestCount());
-        $sent = $this->server->first();
+        self::assertSame(1, $this->server()->requestCount());
+        $sent = $this->server()->first();
         self::assertSame(TestServer::PUBLIC_KEY, TestServer::header($sent, 'x-api-key'));
         self::assertSame(TestServer::PROXY_KEY, TestServer::header($sent, 'x-fingerly-proxy-key'));
         self::assertStringNotContainsString('fly_sk_', json_encode($sent['headers'], \JSON_THROW_ON_ERROR).$sent['body']);
@@ -364,7 +364,7 @@ final class ProxyTest extends TestCase
         );
 
         self::assertSame(413, $response->status);
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /** The declared size is only a hint; the real one is enforced while reading. */
@@ -374,7 +374,7 @@ final class ProxyTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'max_body_bytes' => 16,
             'client_ip' => fn (ProxyRequest $request): string => self::CLIENT_IP,
         ]);
@@ -398,7 +398,7 @@ final class ProxyTest extends TestCase
             ));
             self::assertSame(413, $response->status);
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /**
@@ -451,7 +451,7 @@ final class ProxyTest extends TestCase
     {
         $this->server = TestServer::always(600, self::IDENTIFIED);
         $lines = [];
-        $proxy = $this->failingProxy($this->server->baseUrl(), $lines);
+        $proxy = $this->failingProxy($this->server()->baseUrl(), $lines);
 
         $this->assertGatewayFailure($proxy->handle($this->identify(self::PATH)), 502, 'Bad gateway');
         self::assertCount(1, $lines);
@@ -475,7 +475,7 @@ final class ProxyTest extends TestCase
         ]));
 
         self::assertSame(200, $response->status);
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame('', TestServer::header($forwarded, 'x-evil-ua'));
         self::assertSame('', TestServer::header($forwarded, 'x-evil-origin'));
         self::assertSame('', TestServer::header($forwarded, 'x-evil-idem'));
@@ -504,7 +504,7 @@ final class ProxyTest extends TestCase
     {
         $this->server = TestServer::always(200, self::IDENTIFIED, [], 5.0);
         $lines = [];
-        $proxy = $this->failingProxy($this->server->baseUrl(), $lines);
+        $proxy = $this->failingProxy($this->server()->baseUrl(), $lines);
 
         $started = microtime(true);
         $response = $proxy->handle($this->identify(self::PATH));
@@ -524,7 +524,7 @@ final class ProxyTest extends TestCase
             'status' => 200, 'body' => str_repeat(' ', 40).self::IDENTIFIED, 'trickle' => 0.05,
         ]]);
         $lines = [];
-        $proxy = $this->failingProxy($this->server->baseUrl(), $lines);
+        $proxy = $this->failingProxy($this->server()->baseUrl(), $lines);
 
         $started = microtime(true);
         $response = $proxy->handle($this->identify(self::PATH));
@@ -550,7 +550,7 @@ final class ProxyTest extends TestCase
     {
         $this->server = TestServer::always(200, '{"request_id": "req_1", oops');
         $lines = [];
-        $proxy = $this->failingProxy($this->server->baseUrl(), $lines);
+        $proxy = $this->failingProxy($this->server()->baseUrl(), $lines);
 
         $this->assertGatewayFailure($proxy->handle($this->identify(self::PATH)), 502, 'Bad gateway');
         self::assertSame(['fingerly proxy: upstream answered 200 with a body that is not JSON'], $lines);
@@ -582,12 +582,12 @@ final class ProxyTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => "1.2.3.4\r\nx-injected: yes",
         ]);
 
         self::assertSame(500, $proxy->handle($this->identify(self::PATH))->status);
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     /**
@@ -605,7 +605,7 @@ final class ProxyTest extends TestCase
             $proxy = new Proxy([
                 'proxy_key' => TestServer::PROXY_KEY,
                 'path' => self::PATH,
-                'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+                'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
                 'client_ip' => static fn (ProxyRequest $request): mixed => $value,
                 'on_error' => static function (string $line): void {},
             ]);
@@ -615,7 +615,7 @@ final class ProxyTest extends TestCase
             self::assertSame('The client IP callback returned no valid address', $response->body);
             self::assertSame('text/plain; charset=utf-8', $response->headers['content-type']);
         }
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testAcceptsEitherAddressFamily(): void
@@ -625,13 +625,13 @@ final class ProxyTest extends TestCase
             $proxy = new Proxy([
                 'proxy_key' => TestServer::PROXY_KEY,
                 'path' => self::PATH,
-                'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+                'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
                 'client_ip' => static fn (ProxyRequest $request): string => $address,
             ]);
 
             self::assertSame(200, $proxy->handle($this->identify(self::PATH))->status, $address);
-            self::assertSame($address, TestServer::header($this->server->first(), 'x-fingerly-client-ip'));
-            $this->server->stop();
+            self::assertSame($address, TestServer::header($this->server()->first(), 'x-fingerly-client-ip'));
+            $this->server()->stop();
         }
         $this->server = null;
     }
@@ -666,7 +666,7 @@ final class ProxyTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => static fn (ProxyRequest $r): string => $r->header('cf-connecting-ip') ?: (string) $r->remoteAddress,
         ]);
 
@@ -675,7 +675,7 @@ final class ProxyTest extends TestCase
             'origin' => 'https://shop.example.com',
         ], '{}', '192.0.2.44'));
 
-        self::assertSame('192.0.2.44', TestServer::header($this->server->first(), 'x-fingerly-client-ip'));
+        self::assertSame('192.0.2.44', TestServer::header($this->server()->first(), 'x-fingerly-client-ip'));
     }
 
     public function testRefusesOriginlessBrowserPostWithoutSynthesizingOrigin(): void
@@ -698,7 +698,7 @@ final class ProxyTest extends TestCase
         $decoded = json_decode($response->body, true, 16, \JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
         self::assertSame('missing_origin', $decoded['error']['code'] ?? null);
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testDiscardsInvalidOrSmuggledSdkPlatformValuesWithoutOrigin(): void
@@ -732,7 +732,7 @@ final class ProxyTest extends TestCase
             body: '{}',
         ));
         self::assertSame(400, $smuggled->status);
-        self::assertSame(0, $this->server->requestCount());
+        self::assertSame(0, $this->server()->requestCount());
     }
 
     public function testForwardsValidNativePlatformsWithoutOriginOrSynthesizedOrigin(): void
@@ -766,11 +766,11 @@ final class ProxyTest extends TestCase
             ));
 
             self::assertSame(200, $response->status, $platform);
-            $forwarded = $this->server->first();
+            $forwarded = $this->server()->first();
             self::assertSame($platform, TestServer::header($forwarded, 'x-fingerly-sdk-platform'));
             self::assertArrayNotHasKey('x-fingerly-origin', $forwarded['headers']);
             self::assertSame('shop.example.com', TestServer::header($forwarded, 'x-fingerly-host'));
-            $this->server->stop();
+            $this->server()->stop();
         }
         $this->server = null;
     }
@@ -792,7 +792,7 @@ final class ProxyTest extends TestCase
         ]));
 
         self::assertSame(200, $response->status);
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame(TestServer::PROXY_KEY, TestServer::header($forwarded, 'x-fingerly-proxy-key'));
         self::assertSame(self::CLIENT_IP, TestServer::header($forwarded, 'x-fingerly-client-ip'));
         self::assertSame('https://shop.example.com', TestServer::header($forwarded, 'x-fingerly-origin'));
@@ -824,7 +824,7 @@ final class ProxyTest extends TestCase
         self::assertSame('1', $response->headers['retry-after'] ?? null);
         self::assertSame('req_409', $response->headers['x-request-id'] ?? null);
 
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame('idem-v3', TestServer::header($forwarded, 'idempotency-key'));
         self::assertSame('same-origin', TestServer::header($forwarded, 'sec-fetch-site'));
         self::assertSame('cors', TestServer::header($forwarded, 'sec-fetch-mode'));
@@ -848,7 +848,7 @@ final class ProxyTest extends TestCase
         self::assertSame('no-store', $response->headers['cache-control'] ?? null);
         self::assertArrayNotHasKey('fingerly-balance-micros', $response->headers);
 
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertSame(self::SIGNATURE, TestServer::header($forwarded, 'signature'));
         self::assertSame(self::SIGNATURE_INPUT, TestServer::header($forwarded, 'signature-input'));
         self::assertSame(self::SIGNATURE_AGENT, TestServer::header($forwarded, 'signature-agent'));
@@ -864,7 +864,7 @@ final class ProxyTest extends TestCase
         $response = $this->proxy()->handle($this->identify(self::PATH, self::signed('sig1=:'.str_repeat('A', 4097).':', $atCap)));
 
         self::assertSame(200, $response->status);
-        $forwarded = $this->server->first();
+        $forwarded = $this->server()->first();
         self::assertArrayNotHasKey('signature', $forwarded['headers']);
         self::assertSame(self::SIGNATURE_INPUT, TestServer::header($forwarded, 'signature-input'));
         self::assertSame($atCap, TestServer::header($forwarded, 'signature-agent'));
@@ -877,7 +877,7 @@ final class ProxyTest extends TestCase
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
             'allowed_origins' => ['https://app.example.com'],
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => self::CLIENT_IP,
         ]);
 
@@ -924,13 +924,13 @@ final class ProxyTest extends TestCase
         $proxy = new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => $request->header('cf-connecting-ip'),
         ]);
 
         $proxy->handle($this->identify(self::PATH, ['cf-connecting-ip' => '198.51.100.9']));
 
-        self::assertSame('198.51.100.9', TestServer::header($this->server->first(), 'x-fingerly-client-ip'));
+        self::assertSame('198.51.100.9', TestServer::header($this->server()->first(), 'x-fingerly-client-ip'));
     }
 
     /** A framework with no adapter builds the request itself. */
@@ -1016,7 +1016,7 @@ final class ProxyTest extends TestCase
         return new Proxy([
             'proxy_key' => TestServer::PROXY_KEY,
             'path' => self::PATH,
-            'upstream' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'upstream' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'client_ip' => fn (ProxyRequest $request): string => self::CLIENT_IP,
         ]);
     }
@@ -1041,5 +1041,12 @@ final class ProxyTest extends TestCase
             ], $overrides),
             body: '{"signals":{}}',
         );
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }

@@ -118,10 +118,10 @@ final class ClientTest extends TestCase
     public function testReadsGoToTheRebuiltOrigin(): void
     {
         $this->server = TestServer::always(200, '{"rows":[],"page":1,"page_size":5}');
-        $endpoint = 'HTTP'.substr($this->server->baseUrl(), 4).'/';
+        $endpoint = 'HTTP'.substr($this->server()->baseUrl(), 4).'/';
         (new Client(TestServer::SECRET_KEY, ['endpoint' => $endpoint, 'allow_insecure_loopback' => true]))->events->list();
 
-        self::assertSame('/api/v1/events', $this->server->first()['path']);
+        self::assertSame('/api/v1/events', $this->server()->first()['path']);
     }
 
     public function testRefusesAnEndpointThatWouldLeakOrRewriteTheRequest(): void
@@ -177,7 +177,7 @@ final class ClientTest extends TestCase
         $this->server = TestServer::always(200, Fixtures::event());
         $this->client()->events->get('req_1');
 
-        $request = $this->server->first();
+        $request = $this->server()->first();
         self::assertSame('GET', $request['method']);
         self::assertSame('/api/v1/events/req_1', $request['path']);
         self::assertSame(TestServer::SECRET_KEY, TestServer::header($request, 'x-api-key'));
@@ -189,12 +189,12 @@ final class ClientTest extends TestCase
     {
         $this->server = TestServer::always(200, Fixtures::event());
         $client = new Client(TestServer::SECRET_KEY, [
-            'endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'api_version' => 'v2',
         ]);
         $client->events->get('req_1');
 
-        self::assertSame('/api/v2/events/req_1', $this->server->first()['path']);
+        self::assertSame('/api/v2/events/req_1', $this->server()->first()['path']);
     }
 
     /**
@@ -211,7 +211,7 @@ final class ClientTest extends TestCase
         } catch (ApiException $e) {
             self::assertSame(302, $e->getStatus());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     public function testMapsAnErrorEnvelopeWithoutEchoingTheBody(): void
@@ -258,7 +258,7 @@ final class ClientTest extends TestCase
             // The body carried no request id, so the header's is used.
             self::assertSame('req_header', $e->getRequestId());
         }
-        self::assertSame(1, $this->server->requestCount());
+        self::assertSame(1, $this->server()->requestCount());
     }
 
     public function testReadsRetryAfterAsAnHttpDateOrNotAtAll(): void
@@ -283,7 +283,7 @@ final class ClientTest extends TestCase
                 }
                 self::assertNull($e->getErrorCode());
             }
-            $this->server->stop();
+            $this->server()->stop();
         }
         $this->server = null;
     }
@@ -341,7 +341,7 @@ final class ClientTest extends TestCase
     {
         $this->server = TestServer::always(200, Fixtures::event(), [], 5.0);
         $client = new Client(TestServer::SECRET_KEY, [
-            'endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true,
+            'endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true,
             'timeout' => 0.3,
         ]);
 
@@ -360,7 +360,7 @@ final class ClientTest extends TestCase
         $this->server = TestServer::start([[
             'status' => 200, 'body' => str_repeat(' ', 40).'{"rows":[],"page":1,"page_size":5}', 'trickle' => 0.05,
         ]]);
-        $fingerly = new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true, 'timeout' => 0.3]);
+        $fingerly = new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true, 'timeout' => 0.3]);
 
         $started = microtime(true);
 
@@ -397,6 +397,13 @@ final class ClientTest extends TestCase
     {
         self::assertNotNull($this->server);
 
-        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server->baseUrl(), 'allow_insecure_loopback' => true]);
+        return new Client(TestServer::SECRET_KEY, ['endpoint' => $this->server()->baseUrl(), 'allow_insecure_loopback' => true]);
+    }
+
+    private function server(): TestServer
+    {
+        self::assertNotNull($this->server);
+
+        return $this->server;
     }
 }
