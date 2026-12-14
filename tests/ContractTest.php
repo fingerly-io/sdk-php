@@ -281,7 +281,6 @@ final class ContractTest extends TestCase
         foreach (EventTrigger::V3_SIGNALS as $signal) {
             $triggers[] = [
                 'signal' => $signal,
-                'group' => $signal,
                 'weight' => 15,
                 'confidence' => 'high',
             ];
@@ -314,10 +313,6 @@ final class ContractTest extends TestCase
         self::assertSame(
             EventTrigger::V3_SIGNALS,
             array_map(static fn (EventTrigger $t): string => $t->signal, $event->triggers),
-        );
-        self::assertSame(
-            EventTrigger::V3_SIGNALS,
-            array_map(static fn (EventTrigger $t): ?string => $t->group, $event->triggers),
         );
     }
 
