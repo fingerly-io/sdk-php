@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Identifiers `EventTrigger::$signal` (and `$group`) can hold.
+ * Identifiers `EventTrigger::$signal` (signal groups) and the archived document's `risk.triggers[].signal` (detectors) can hold.
  *
  * Event reads report each trigger under its signal group, such as `vpn`;
  * `visitor.suspect` webhooks and the archived document's `risk.triggers` carry

@@ -40,16 +40,14 @@ final class EventTrigger
     ];
 
     /**
-     * @param string      $signal     the signal or signal group, such as `vpn` or `attestation_failed`; see {@see Signal}
+     * @param string      $signal     the signal group, such as `vpn` or `attestation_failed`; the individual detectors are in the archived document's `risk.triggers`; see {@see Signal}
      * @param int         $weight     the group's combined weight in this score
      * @param null|string $confidence `low`, `medium` or `high`; see {@see Confidence}
-     * @param null|string $group      optional group identifier when returned alongside a raw signal
      */
     public function __construct(
         public readonly string $signal,
         public readonly int $weight,
         public readonly ?string $confidence = null,
-        public readonly ?string $group = null,
     ) {}
 
     /**
@@ -72,7 +70,6 @@ final class EventTrigger
                 signal: Json::string($row, 'signal'),
                 weight: (int) ($row['weight'] ?? 0),
                 confidence: Json::nullableString($row, 'confidence'),
-                group: Json::nullableString($row, 'group'),
             );
         }
 

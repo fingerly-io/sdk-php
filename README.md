@@ -39,7 +39,7 @@ and scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   composer require fingerly/fingerly-php:^0.5.2
+   composer require fingerly/fingerly-php:^0.5.3
    ```
 
 3. **Read an event.**
@@ -201,7 +201,7 @@ release has not heard of.
 
 | Class | Field | Values |
 | --- | --- | --- |
-| `Signal` | `EventTrigger::$signal`, `$group` | every signal group and detector, such as `VPN`, `VPN_PUBLIC` and `FINGERPRINT_SUPPRESSED` |
+| `Signal` | `EventTrigger::$signal` (groups) and `risk.triggers[].signal` (detectors) | every signal group and detector, such as `VPN`, `VPN_PUBLIC` and `FINGERPRINT_SUPPRESSED` |
 | `SuspectLevel` | `Event::$suspectLevel`, webhook `$data['level']` | `LOW`, `MEDIUM`, `HIGH` |
 | `Confidence` | `EventTrigger::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
 | `EventState` | `Event::$state` | `ENRICHED`, `UNAVAILABLE`, and `PENDING`, which a read throws as `isPending()` |
@@ -541,13 +541,10 @@ $this->app->singleton(\Fingerly\Client::class, fn () => new \Fingerly\Client(
 ```
 
 ```php
-// bootstrap/app.php (Laravel 11 and later)
+// bootstrap/app.php
 ->withMiddleware(function (\Illuminate\Foundation\Configuration\Middleware $middleware): void {
     $middleware->append(\Fingerly\Proxy\LaravelMiddleware::class);
 })
-
-// app/Http/Kernel.php (Laravel 10): add it to $middleware
-\Fingerly\Proxy\LaravelMiddleware::class,
 ```
 
 Under Octane, also add both classes to `warm` in `config/octane.php`. Octane
@@ -726,7 +723,7 @@ Use the path the dashboard issued. Blockers look for words such as
 | Upstream failures | An upstream that cannot be reached, drops the connection, answers a redirect or a status outside 200 to 599, or answers a success that is not JSON gets `502 Bad gateway`; a redirect is never followed and its `Location` never relayed. |
 | Error answers | `504` and `502` are short `text/plain` answers marked `no-store`, and the proxy never throws, so the framework never renders its own error page in their place. |
 | Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*` and the Web Bot Auth `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
-| Proxy identity | The proxy reports itself upstream as `php/0.5.2`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `php/0.5.3`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, plus `Cache-Control: no-store` set by the proxy. It is an allowlist, so nothing on the response names Fingerly, whatever the API adds in future. |
 | Laravel and Symfony | The relayed `Cache-Control: no-store` arrives as `no-store, private`, because `ResponseHeaderBag` appends a visibility directive to any `Cache-Control` without one. That is a narrowing rather than a weakening, so it is left alone. |
 
@@ -912,8 +909,8 @@ same order, for a setup that cannot use `AgentSightings`.
   in PHP itself and let an unauthenticated request run code on the server, so an
   unpatched runtime puts everything on it at risk, this SDK's secret key
   included.
-- CI runs PHP 8.2, 8.3, 8.4 and 8.5, and tests the adapters against Laravel 10
-  to 13 and Symfony 6.4 to 8.
+- CI runs PHP 8.2, 8.3, 8.4 and 8.5, and tests the adapters against Laravel 11
+  to 13 and Symfony 7 to 8.
 
 ## Development and release preparation
 
