@@ -541,13 +541,10 @@ $this->app->singleton(\Fingerly\Client::class, fn () => new \Fingerly\Client(
 ```
 
 ```php
-// bootstrap/app.php (Laravel 11 and later)
+// bootstrap/app.php
 ->withMiddleware(function (\Illuminate\Foundation\Configuration\Middleware $middleware): void {
     $middleware->append(\Fingerly\Proxy\LaravelMiddleware::class);
 })
-
-// app/Http/Kernel.php (Laravel 10): add it to $middleware
-\Fingerly\Proxy\LaravelMiddleware::class,
 ```
 
 Under Octane, also add both classes to `warm` in `config/octane.php`. Octane
@@ -912,8 +909,8 @@ same order, for a setup that cannot use `AgentSightings`.
   in PHP itself and let an unauthenticated request run code on the server, so an
   unpatched runtime puts everything on it at risk, this SDK's secret key
   included.
-- CI runs PHP 8.2, 8.3, 8.4 and 8.5, and tests the adapters against Laravel 10
-  to 13 and Symfony 6.4 to 8.
+- CI runs PHP 8.2, 8.3, 8.4 and 8.5, and tests the adapters against Laravel 11
+  to 13 and Symfony 7 to 8.
 
 ## Development and release preparation
 

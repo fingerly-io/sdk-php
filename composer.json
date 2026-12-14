@@ -18,9 +18,9 @@
         "psr/http-factory": "^1.0",
         "psr/http-server-middleware": "^1.0",
         "nyholm/psr7": "^1.8",
-        "illuminate/http": "^10.0 || ^11.0 || ^12.0 || ^13.0",
-        "symfony/http-kernel": "^6.4 || ^7.0 || ^8.0",
-        "symfony/var-dumper": "^6.4 || ^7.0 || ^8.0"
+        "illuminate/http": "^11.0 || ^12.0 || ^13.0",
+        "symfony/http-kernel": "^7.0 || ^8.0",
+        "symfony/var-dumper": "^7.0 || ^8.0"
     },
     "suggest": {
         "ext-apcu": "To report agent sightings under PHP-FPM, where the answer cache and buffer are shared between workers.",

@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  * the middleware:
  *
  * ```php
- * // bootstrap/app.php (Laravel 11) or app/Http/Kernel.php (Laravel 10)
+ * // bootstrap/app.php
  * $middleware->append(\Fingerly\AgentSightings\LaravelMiddleware::class);
  * ```
  *
