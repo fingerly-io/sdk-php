@@ -28,7 +28,7 @@ namespace Fingerly;
 class ApiException extends \RuntimeException implements FingerlyException
 {
     /** {@see self::getRateLimitScope()} for the organization's daily allowance. */
-    public const RATE_LIMIT_SCOPE_DAILY = 'daily';
+    public const RATE_LIMIT_SCOPE_DAILY = RateLimitScope::DAILY;
 
     /**
      * @param int         $status         the HTTP status code

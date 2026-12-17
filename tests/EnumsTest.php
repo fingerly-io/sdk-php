@@ -12,6 +12,8 @@ use Fingerly\AnonymityNetwork;
 use Fingerly\AttestationState;
 use Fingerly\AttestationStatus;
 use Fingerly\AttestSkippedReason;
+use Fingerly\BillingStatus;
+use Fingerly\Browser;
 use Fingerly\Confidence;
 use Fingerly\DeviceKind;
 use Fingerly\Environment;
@@ -19,7 +21,12 @@ use Fingerly\Event;
 use Fingerly\EventState;
 use Fingerly\EventTrigger;
 use Fingerly\EventVerification;
+use Fingerly\OperatingSystem;
 use Fingerly\Platform;
+use Fingerly\RateLimitScope;
+use Fingerly\RefusalReason;
+use Fingerly\RiskSource;
+use Fingerly\SdkPlatform;
 use Fingerly\Signal;
 use Fingerly\SuspectLevel;
 use Fingerly\VerifyReason;
@@ -64,7 +71,7 @@ final class EnumsTest extends TestCase
     }
 
     /**
-     * The name is the value, upper-cased with dots as underscores, so a reader
+     * The name is the value, upper-cased with dots, hyphens and spaces as underscores, so a reader
      * can write the constant for any wire string they see.
      *
      * @param class-string $class
@@ -79,7 +86,7 @@ final class EnumsTest extends TestCase
 
                 continue;
             }
-            self::assertSame($name, strtoupper(str_replace('.', '_', $value)), $class.'::'.$name);
+            self::assertSame($name, strtoupper(str_replace(['.', '-', ' '], '_', $value)), $class.'::'.$name);
         }
     }
 
@@ -159,6 +166,20 @@ final class EnumsTest extends TestCase
         yield 'AnonymityNetwork' => [AnonymityNetwork::class, ['tor', 'relay', 'vpn', 'proxy', 'hosting']];
 
         yield 'DeviceKind' => [DeviceKind::class, ['desktop', 'mobile', 'tablet', 'server']];
+
+        yield 'Browser' => [Browser::class, ['Brave', 'Chrome', 'DuckDuckGo', 'Edge', 'Firefox', 'Opera', 'Safari', 'Samsung Internet', 'Vivaldi', 'Yandex Browser']];
+
+        yield 'OperatingSystem' => [OperatingSystem::class, ['Android', 'ChromeOS', 'iOS', 'Linux', 'macOS', 'Windows']];
+
+        yield 'SdkPlatform' => [SdkPlatform::class, ['web', 'ios', 'android', 'react-native-ios', 'react-native-android', 'flutter-ios', 'flutter-android', 'lynx-ios', 'lynx-android']];
+
+        yield 'RiskSource' => [RiskSource::class, ['key', 'organization', 'default']];
+
+        yield 'RefusalReason' => [RefusalReason::class, ['expired_key', 'revoked_key', 'origin_not_allowed', 'secret_key_in_app', 'app_not_configured', 'app_not_allowed', 'organization_suspended', 'billing_blocked', 'no_credit', 'rate_limited']];
+
+        yield 'RateLimitScope' => [RateLimitScope::class, ['key', 'organization', 'organization_nonproduction', 'organization_reserve', 'project_share', 'address', 'daily']];
+
+        yield 'BillingStatus' => [BillingStatus::class, ['free', 'active', 'past_due', 'blocked']];
 
         yield 'VisitorKind' => [VisitorKind::class, ['human', 'ai_bot', 'automation', 'search_crawler', 'unknown']];
 
