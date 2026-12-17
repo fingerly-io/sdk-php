@@ -39,7 +39,7 @@ and scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   composer require fingerly/fingerly-php:^0.5.4
+   composer require fingerly/fingerly-php:^0.6.0
    ```
 
 3. **Read an event.**
@@ -208,6 +208,9 @@ release has not heard of.
 | `Environment` | `Event::$environment` | `PRODUCTION`, `STAGING`, `DEVELOPMENT` |
 | `Platform` | `Event::$platform` | `WEB`, `ANDROID`, `IOS` |
 | `AnonymityNetwork` | `Event::$anonymityNetwork` | `TOR`, `RELAY`, `VPN`, `PROXY`, `HOSTING` |
+| `SdkPlatform` | `Event::$sdkPlatform` | `WEB`, `IOS`, `ANDROID`, `REACT_NATIVE_IOS`, `REACT_NATIVE_ANDROID`, `FLUTTER_IOS`, `FLUTTER_ANDROID`, `LYNX_IOS`, `LYNX_ANDROID` |
+| `Browser` | `Event::$agent`, which names apps, crawlers, AI agents and tools too, so keep a default branch | `BRAVE`, `CHROME`, `DUCKDUCKGO`, `EDGE`, `FIREFOX`, `OPERA`, `SAFARI`, `SAMSUNG_INTERNET`, `VIVALDI`, `YANDEX_BROWSER` |
+| `OperatingSystem` | `Event::$os` | `ANDROID`, `CHROMEOS`, `IOS`, `LINUX`, `MACOS`, `WINDOWS` |
 | `DeviceKind` | `Event::$deviceKind` | `DESKTOP`, `MOBILE`, `TABLET`, `SERVER` |
 | `VisitorKind` | `Event::$visitorKind`, the `kind` filter, `AgentSighting::$visitorKind` | `HUMAN`, `AI_BOT`, `AUTOMATION`, `SEARCH_CRAWLER`, and `UNKNOWN` (only in an agent sightings answer: a request the server could not use) |
 | `AiPurpose` | `AiAgent::$purpose`, the `ai_purpose` filter | `TRAINING`, `SEARCH`, `USER_FETCH`, `AGENT` |
@@ -217,12 +220,16 @@ release has not heard of.
 | `AttestationState` | `$event->document['attestation']['state']` | `ATTESTED`, `NOT_ATTESTED`, `FAILED` |
 | `AttestationStatus` | `$event->document['attestation']['status']` | `VERIFIED`, `INDETERMINATE`, `INVALID`, `ABSENT`, `UNCONFIGURED` |
 | `AttestSkippedReason` | `$event->document['attestation']['attest_skipped']` | `NOT_OFFERED`, `UNSUPPORTED`, `CHALLENGE_UNAVAILABLE`, `KEY_ERROR`, `TIMEOUT`, `BACKOFF`, `INSTALL_UNAVAILABLE` |
+| `RefusalReason` | webhook `$data['reason']` of `identification.refused` | `EXPIRED_KEY`, `REVOKED_KEY`, `ORIGIN_NOT_ALLOWED`, `SECRET_KEY_IN_APP`, `APP_NOT_CONFIGURED`, `APP_NOT_ALLOWED`, `ORGANIZATION_SUSPENDED`, `BILLING_BLOCKED`, `NO_CREDIT`, `RATE_LIMITED` |
+| `RateLimitScope` | `ApiException::getRateLimitScope()`, and webhook `$data['scope']` of `identification.refused` | `KEY`, `ORGANIZATION`, `ORGANIZATION_NONPRODUCTION`, `ORGANIZATION_RESERVE`, `PROJECT_SHARE`, `ADDRESS`, `DAILY` |
+| `BillingStatus` | webhook `$data['previous_status']` and `$data['current_status']` of `billing.status_changed` | `FREE`, `ACTIVE`, `PAST_DUE`, `BLOCKED` |
+| `RiskSource` | `$event->document['risk']['source']` | `KEY`, `ORGANIZATION`, `DEFAULT` |
 | `VerifyReason` | `EventVerification::$reason` | `OK` (`''`) and the failures in [Verify a backend action](#verify-a-backend-action) |
 | `WebhookEventType` | `WebhookEvent::$type` | see [Verify webhooks](#verify-webhooks) |
 | `WebhookEnvironment` | `WebhookEvent::$environment` | `LIVE`, `TEST` |
 
 All live in the `Fingerly` namespace. A constant's name is its value
-upper-cased, with `.` as `_` (`VerifyReason::OK` is `''`). Event reads report
+upper-cased, with `.`, `-` and spaces as `_` (`VerifyReason::OK` is `''`). Event reads report
 each trigger under its signal group (`Signal::VPN`), while `visitor.suspect`
 webhooks and the archived document's `risk.triggers` carry the detector
 (`Signal::VPN_PUBLIC`) with its group beside it. The `SIGNAL_*` constants on
@@ -723,7 +730,7 @@ Use the path the dashboard issued. Blockers look for words such as
 | Upstream failures | An upstream that cannot be reached, drops the connection, answers a redirect or a status outside 200 to 599, or answers a success that is not JSON gets `502 Bad gateway`; a redirect is never followed and its `Location` never relayed. |
 | Error answers | `504` and `502` are short `text/plain` answers marked `no-store`, and the proxy never throws, so the framework never renders its own error page in their place. |
 | Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*` and the Web Bot Auth `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
-| Proxy identity | The proxy reports itself upstream as `php/0.5.4`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `php/0.6.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, plus `Cache-Control: no-store` set by the proxy. It is an allowlist, so nothing on the response names Fingerly, whatever the API adds in future. |
 | Laravel and Symfony | The relayed `Cache-Control: no-store` arrives as `no-store, private`, because `ResponseHeaderBag` appends a visibility directive to any `Cache-Control` without one. That is a narrowing rather than a weakening, so it is left alone. |
 
