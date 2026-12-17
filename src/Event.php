@@ -43,9 +43,9 @@ final class Event
      * @param null|string               $asnName          that network's name, such as a carrier or a hosting provider
      * @param null|string               $anonymityNetwork `tor`, `relay`, `vpn`, `proxy` or `hosting`; null on an ordinary
      *                                                    consumer connection, which is most of them
-     * @param null|string               $agent            the browser or app family, such as `chrome`
+     * @param null|string               $agent            what sent the report, such as `Chrome`; compare with {@see Browser}
      * @param null|string               $agentVersion     its major version, as far as the agent admits to one
-     * @param null|string               $os               the operating system family
+     * @param null|string               $os               the operating system; compare with {@see OperatingSystem}
      * @param null|string               $deviceKind       `desktop`, `mobile`, `tablet` or similar
      * @param null|string               $visitorKind      what the visitor appears to be, such as `human` or `automation`
      * @param null|array<string, mixed> $document         an allow-listed view of the archived submission: schema,
