@@ -50,6 +50,7 @@ final class Signal
 
     // Detectors only a browser can produce.
     public const INCOGNITO = 'incognito';
+    public const PRIVATE_RECURRENCE = 'private_recurrence';
     public const BAD_BOT = 'bad_bot';
     public const AI_SPOOFED = 'ai_spoofed';
     public const AUTOMATION = 'automation';
@@ -133,6 +134,7 @@ final class Signal
         self::BOGON_IP,
         self::ANYCAST_IP,
         self::INCOGNITO,
+        self::PRIVATE_RECURRENCE,
         self::BAD_BOT,
         self::AI_SPOOFED,
         self::AUTOMATION,
