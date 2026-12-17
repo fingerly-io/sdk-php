@@ -23,7 +23,7 @@ final class Browser
     /** Edge. */
     public const EDGE = 'Edge';
 
-    /** Firefox. Tor Browser presents itself as Firefox. */
+    /** Firefox, and Tor Browser on Android, which presents itself as Firefox. */
     public const FIREFOX = 'Firefox';
 
     /** Opera. */
@@ -34,6 +34,9 @@ final class Browser
 
     /** Samsung Internet. */
     public const SAMSUNG_INTERNET = 'Samsung Internet';
+
+    /** Tor Browser. Its version is that of the Firefox it is built on. */
+    public const TOR_BROWSER = 'Tor Browser';
 
     /** Vivaldi, when its user lets it name itself. */
     public const VIVALDI = 'Vivaldi';
@@ -51,6 +54,7 @@ final class Browser
         self::OPERA,
         self::SAFARI,
         self::SAMSUNG_INTERNET,
+        self::TOR_BROWSER,
         self::VIVALDI,
         self::YANDEX_BROWSER,
     ];

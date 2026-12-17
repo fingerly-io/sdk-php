@@ -167,7 +167,7 @@ final class EnumsTest extends TestCase
 
         yield 'DeviceKind' => [DeviceKind::class, ['desktop', 'mobile', 'tablet', 'server']];
 
-        yield 'Browser' => [Browser::class, ['Brave', 'Chrome', 'DuckDuckGo', 'Edge', 'Firefox', 'Opera', 'Safari', 'Samsung Internet', 'Vivaldi', 'Yandex Browser']];
+        yield 'Browser' => [Browser::class, ['Brave', 'Chrome', 'DuckDuckGo', 'Edge', 'Firefox', 'Opera', 'Safari', 'Samsung Internet', 'Tor Browser', 'Vivaldi', 'Yandex Browser']];
 
         yield 'OperatingSystem' => [OperatingSystem::class, ['Android', 'ChromeOS', 'iOS', 'Linux', 'macOS', 'Windows']];
 
