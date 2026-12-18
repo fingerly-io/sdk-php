@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0
+
+- AI agents and their operators have fixed identifiers, named by the new
+  `AiAgentId` (such as `AiAgentId::CHATGPT_AGENT`, `chatgpt-agent`) and
+  `AiProvider` (such as `AiProvider::OPENAI`, `openai`) constants.
+- `AiAgent::$id` is the agent identifier and `AiAgent::$provider` is now the
+  provider identifier, not its label; both are `?string`, set exactly when
+  `declared` is true. The labels are `AiAgent::$name` and the new
+  `AiAgent::$providerName`, display text that code never compares. `id` names
+  a claim, so a decision to let an agent in also checks that
+  `verification->result` is `AiVerificationResult::PASS`.
+- `events->list()` takes the new `ai_agent` filter, an agent identifier, and
+  `ai_provider` takes a provider identifier such as `openai`. The server
+  refuses a value it does not know.
+
 ## 0.6.0
 
 - Names every fixed value that had no constant yet: `Browser`,
