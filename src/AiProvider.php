@@ -66,6 +66,9 @@ final class AiProvider
     /** Browserbase. */
     public const BROWSERBASE = 'browserbase';
 
+    /** Anchor Browser. */
+    public const ANCHOR_BROWSER = 'anchor-browser';
+
     /** Every provider identifier, in the order listed. */
     public const ALL = [
         self::OPENAI,
@@ -86,6 +89,7 @@ final class AiProvider
         self::IMAGESIFT,
         self::ALLEN_INSTITUTE_FOR_AI,
         self::BROWSERBASE,
+        self::ANCHOR_BROWSER,
     ];
 
     private function __construct() {}

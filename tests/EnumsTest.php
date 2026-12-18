@@ -194,12 +194,13 @@ final class EnumsTest extends TestCase
             'amzn-user', 'amzn-searchbot', 'amazonbot',
             'mistralai-user', 'duckassistbot', 'bytespider', 'ccbot', 'youbot', 'diffbot', 'cohere-ai',
             'timpibot', 'omgili', 'imagesiftbot', 'ai2bot', 'browserbase',
+            'anchor-browser',
         ]];
 
         yield 'AiProvider' => [AiProvider::class, [
             'openai', 'anthropic', 'google', 'perplexity', 'meta', 'amazon', 'mistral-ai', 'duckduckgo',
             'bytedance', 'common-crawl', 'you-com', 'diffbot', 'cohere', 'timpi', 'webz-io', 'imagesift',
-            'allen-institute-for-ai', 'browserbase',
+            'allen-institute-for-ai', 'browserbase', 'anchor-browser',
         ]];
 
         yield 'AiPurpose' => [AiPurpose::class, ['training', 'search', 'user_fetch', 'agent']];
