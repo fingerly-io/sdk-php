@@ -13,7 +13,7 @@ namespace Fingerly;
 final class Events
 {
     private const LIST_OPTIONS = [
-        'from', 'to', 'page', 'limit', 'visitor', 'level', 'kind', 'ai_provider', 'ai_purpose',
+        'from', 'to', 'page', 'limit', 'visitor', 'level', 'kind', 'ai_agent', 'ai_provider', 'ai_purpose',
     ];
 
     private const VERIFY_OPTIONS = ['max_age_seconds', 'tag', 'consume'];
@@ -189,10 +189,12 @@ final class Events
      *                                    `limit` are positive integers; `visitor` is one exact
      *                                    visitor id and `level` one of `low`, `medium`, `high`;
      *                                    `kind` is one visitor kind ({@see VisitorKind}),
-     *                                    `ai_provider` one AI operator exactly as events name it
-     *                                    (case-sensitive, such as `OpenAI`) and `ai_purpose` one
-     *                                    {@see AiPurpose}. The server rejects an unknown kind or
-     *                                    purpose. It is deliberately not a shape: filters routinely come
+     *                                    `ai_agent` one agent identifier ({@see AiAgentId}, such as
+     *                                    `chatgpt-agent`), `ai_provider` one provider identifier
+     *                                    ({@see AiProvider}, such as `openai`, not a label like
+     *                                    `OpenAI`) and `ai_purpose` one {@see AiPurpose}; together
+     *                                    they must all match. The server rejects an unknown kind,
+     *                                    agent, provider or purpose. It is deliberately not a shape: filters routinely come
      *                                    from a query string or a config file, where every value
      *                                    is `mixed`, and validating them here is the point.
      *
@@ -218,7 +220,7 @@ final class Events
         if (isset($query['limit'])) {
             $params['limit'] = (string) Config::positiveInt($query['limit'], 'limit');
         }
-        foreach (['visitor', 'level', 'kind', 'ai_provider', 'ai_purpose'] as $filter) {
+        foreach (['visitor', 'level', 'kind', 'ai_agent', 'ai_provider', 'ai_purpose'] as $filter) {
             if (isset($query[$filter])) {
                 if (!is_string($query[$filter])) {
                     // An array from `?visitor[]=`, say, rather than a PHP

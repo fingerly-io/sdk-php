@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fingerly\Tests;
 
+use Fingerly\AiAgentId;
+use Fingerly\AiProvider;
 use Fingerly\AiPurpose;
 use Fingerly\AiRuntime;
 use Fingerly\AiVerificationMethod;
@@ -99,13 +101,61 @@ final class ContractTest extends TestCase
 
         self::assertSame(VisitorKind::AI_BOT, $event->visitorKind);
         self::assertNotNull($event->ai);
+        self::assertSame(AiAgentId::CHATGPT_USER, $event->ai->id);
         self::assertSame('ChatGPT-User', $event->ai->name);
-        self::assertSame('OpenAI', $event->ai->provider);
+        self::assertSame(AiProvider::OPENAI, $event->ai->provider);
+        self::assertSame('OpenAI', $event->ai->providerName);
         self::assertSame(AiPurpose::USER_FETCH, $event->ai->purpose);
         self::assertSame(AiRuntime::PROVIDER_CLOUD, $event->ai->runtime);
         self::assertTrue($event->ai->declared);
         self::assertSame(AiVerificationMethod::NONE, $event->ai->verification->method);
         self::assertSame(AiVerificationResult::NOT_ATTEMPTED, $event->ai->verification->result);
+    }
+
+    /**
+     * An agent that did not name itself carries no identifier and no
+     * provider identifier, only the display text.
+     */
+    public function testReadsAnUndeclaredAgentWithoutIdOrProvider(): void
+    {
+        $fixture = self::fixtureNamed('ai_agent');
+        unset($fixture['body']['ai']['id'], $fixture['body']['ai']['provider']);
+        $fixture['body']['ai']['name'] = 'AI agent';
+        $fixture['body']['ai']['provider_name'] = 'Unknown';
+        $fixture['body']['ai']['runtime'] = AiRuntime::USER_DEVICE;
+        $fixture['body']['ai']['declared'] = false;
+        $this->serve($fixture);
+
+        $event = $this->client()->events->get('req_1');
+
+        self::assertNotNull($event->ai);
+        self::assertNull($event->ai->id);
+        self::assertNull($event->ai->provider);
+        self::assertSame('AI agent', $event->ai->name);
+        self::assertSame('Unknown', $event->ai->providerName);
+        self::assertFalse($event->ai->declared);
+    }
+
+    /**
+     * The agent and provider constants are exactly the closed sets the
+     * contract declares, in its order, so an agent the server adds turns this
+     * red until its constant exists.
+     */
+    public function testAiIdentifierConstantsMatchTheContract(): void
+    {
+        $openApi = self::json('openapi.json');
+        $agent = $openApi['components']['schemas']['AIAgentOut']['properties'] ?? null;
+        self::assertIsArray($agent);
+
+        self::assertSame($agent['id']['enum'] ?? null, AiAgentId::ALL);
+        self::assertSame($agent['provider']['enum'] ?? null, AiProvider::ALL);
+
+        $filters = [];
+        foreach ($openApi['paths']['/api/v1/events']['get']['parameters'] ?? [] as $parameter) {
+            $filters[$parameter['name']] = $parameter['schema']['enum'] ?? null;
+        }
+        self::assertSame($filters['ai_agent'] ?? null, AiAgentId::ALL);
+        self::assertSame($filters['ai_provider'] ?? null, AiProvider::ALL);
     }
 
     public function testReadsAnEventWithoutAi(): void
@@ -122,6 +172,8 @@ final class ContractTest extends TestCase
     {
         $fixture = self::fixtureNamed('ai_agent');
         $fixture['body']['visitor_kind'] = 'future_kind';
+        $fixture['body']['ai']['id'] = 'future-agent';
+        $fixture['body']['ai']['provider'] = 'future-provider';
         $fixture['body']['ai']['purpose'] = 'future_purpose';
         $fixture['body']['ai']['runtime'] = 'future_runtime';
         $fixture['body']['ai']['verification'] = ['method' => 'future_method', 'result' => 'future_result'];
@@ -131,6 +183,8 @@ final class ContractTest extends TestCase
 
         self::assertSame('future_kind', $event->visitorKind);
         self::assertNotNull($event->ai);
+        self::assertSame('future-agent', $event->ai->id);
+        self::assertSame('future-provider', $event->ai->provider);
         self::assertSame('future_purpose', $event->ai->purpose);
         self::assertSame('future_runtime', $event->ai->runtime);
         self::assertSame('future_method', $event->ai->verification->method);

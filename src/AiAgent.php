@@ -16,22 +16,34 @@ namespace Fingerly;
  * name was borrowed), or {@see AiVerificationResult::NOT_ATTEMPTED} with method
  * {@see AiVerificationMethod::NONE} (the operator publishes nothing to check
  * against, or it could not be checked; the name is then only the client's
- * claim). `purpose`, `runtime` and the verification values are plain strings,
- * so a value the API adds later still reads.
+ * claim). `id`, `provider`, `purpose`, `runtime` and the verification values
+ * are plain strings, so a value the API adds later still reads.
+ *
+ * Code compares {@see self::$id} with {@see AiAgentId} and {@see self::$provider}
+ * with {@see AiProvider}; {@see self::$name} and {@see self::$providerName} are
+ * display text, never compared. `id` names a claim, not a verified identity, so
+ * a decision to let an agent in also checks that `verification->result` is
+ * {@see AiVerificationResult::PASS}.
  */
 final class AiAgent
 {
     /**
-     * @param string         $name         the agent as its operator names it, such as `ChatGPT-User` or `Claude-User`
-     * @param string         $provider     the company that operates it, such as `OpenAI`, `Anthropic` or `Google`
+     * @param null|string    $id           the agent identifier, such as `chatgpt-agent` or `gptbot`; see {@see AiAgentId}.
+     *                                     Present exactly when `declared` is true
+     * @param string         $name         the agent's label for display, such as `ChatGPT agent` or `Claude-User`
+     * @param null|string    $provider     the identifier of the company that operates it, such as `openai` or `anthropic`;
+     *                                     see {@see AiProvider}. Present exactly when `declared` is true
+     * @param string         $providerName that company's label for display, such as `OpenAI` or `Anthropic`
      * @param string         $purpose      `training`, `search`, `user_fetch` or `agent`; see {@see AiPurpose}
      * @param string         $runtime      `provider_cloud`, `hosted_browser` or `user_device`; see {@see AiRuntime}
      * @param bool           $declared     true when the agent named itself, in its user agent or a signature
      * @param AiVerification $verification how the claimed identity was checked, and what that found
      */
     public function __construct(
+        public readonly ?string $id,
         public readonly string $name,
-        public readonly string $provider,
+        public readonly ?string $provider,
+        public readonly string $providerName,
         public readonly string $purpose,
         public readonly string $runtime,
         public readonly bool $declared,
@@ -59,8 +71,10 @@ final class AiAgent
 
         /** @var array<string, mixed> $verification */
         return new self(
+            id: Json::nullableString($member, 'id'),
             name: Json::string($member, 'name'),
-            provider: Json::string($member, 'provider'),
+            provider: Json::nullableString($member, 'provider'),
+            providerName: Json::string($member, 'provider_name'),
             purpose: Json::string($member, 'purpose'),
             runtime: Json::string($member, 'runtime'),
             declared: true === ($member['declared'] ?? false),

@@ -290,7 +290,7 @@ final class AgentSightingsAdaptersTest extends TestCase
                 'ttl' => 900,
                 'visitor_kind' => 'ai_bot',
                 'agent' => 'GPTBot',
-                'ai' => ['name' => 'GPTBot', 'provider' => 'OpenAI', 'purpose' => 'training', 'runtime' => 'provider_cloud', 'declared' => true, 'verification' => ['method' => 'none', 'result' => 'not_attempted']],
+                'ai' => ['id' => 'gptbot', 'name' => 'GPTBot', 'provider' => 'openai', 'provider_name' => 'OpenAI', 'purpose' => 'training', 'runtime' => 'provider_cloud', 'declared' => true, 'verification' => ['method' => 'none', 'result' => 'not_attempted']],
             ]),
         ]);
     }

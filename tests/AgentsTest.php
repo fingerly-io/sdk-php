@@ -6,6 +6,8 @@ namespace Fingerly\Tests;
 
 use Fingerly\AgentSighting;
 use Fingerly\AgentSightingReport;
+use Fingerly\AiAgentId;
+use Fingerly\AiProvider;
 use Fingerly\AiPurpose;
 use Fingerly\AiVerificationMethod;
 use Fingerly\AiVerificationResult;
@@ -80,7 +82,9 @@ final class AgentsTest extends TestCase
             self::assertSame(isset($expected['ai']), null !== $item->ai);
             if (isset($expected['ai'])) {
                 self::assertSame($expected['ai']['name'], $item->ai?->name);
-                self::assertSame($expected['ai']['provider'], $item->ai?->provider);
+                self::assertSame($expected['ai']['id'] ?? null, $item->ai?->id);
+                self::assertSame($expected['ai']['provider'] ?? null, $item->ai?->provider);
+                self::assertSame($expected['ai']['provider_name'], $item->ai?->providerName);
                 self::assertSame($expected['ai']['verification']['method'], $item->ai?->verification->method);
             }
             self::assertFalse($item->isUnknown());
@@ -88,6 +92,8 @@ final class AgentsTest extends TestCase
         $gptBot = $answer->items[1];
         self::assertSame(VisitorKind::AI_BOT, $gptBot->visitorKind);
         self::assertNotNull($gptBot->ai);
+        self::assertSame(AiAgentId::GPTBOT, $gptBot->ai->id);
+        self::assertSame(AiProvider::OPENAI, $gptBot->ai->provider);
         self::assertSame(AiPurpose::TRAINING, $gptBot->ai->purpose);
         self::assertSame(AiVerificationMethod::IP_LIST, $gptBot->ai->verification->method);
         self::assertSame(AiVerificationResult::PASS, $gptBot->ai->verification->result);

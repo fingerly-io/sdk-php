@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fingerly\Tests;
 
+use Fingerly\AiAgentId;
+use Fingerly\AiProvider;
 use Fingerly\AiPurpose;
 use Fingerly\ApiException;
 use Fingerly\Client;
@@ -150,14 +152,16 @@ final class EventsTest extends TestCase
             'visitor' => 'vis_1',
             'level' => 'high',
             'kind' => VisitorKind::AI_BOT,
-            'ai_provider' => 'OpenAI',
+            'ai_agent' => AiAgentId::CHATGPT_AGENT,
+            'ai_provider' => AiProvider::OPENAI,
             'ai_purpose' => AiPurpose::USER_FETCH,
         ]);
 
         $query = $this->server()->first()['query'];
         foreach ([
             'kind=ai_bot',
-            'ai_provider=OpenAI',
+            'ai_agent=chatgpt-agent',
+            'ai_provider=openai',
             'ai_purpose=user_fetch',
             'from=2026-09-17T00%3A00%3A00%2B00%3A00',
             'to=2026-09-18T00%3A00%3A00Z',
@@ -201,7 +205,7 @@ final class EventsTest extends TestCase
     {
         $this->server = TestServer::always(200, Fixtures::page());
 
-        foreach ([['visitor' => ['a']], ['level' => 1.5], ['kind' => true], ['ai_provider' => 7], ['ai_purpose' => ['training']]] as $query) {
+        foreach ([['visitor' => ['a']], ['level' => 1.5], ['kind' => true], ['ai_agent' => 7], ['ai_provider' => 7], ['ai_purpose' => ['training']]] as $query) {
             try {
                 $this->client()->events->list($query);
                 self::fail('must be refused: '.json_encode($query));

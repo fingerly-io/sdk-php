@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fingerly\Tests;
 
+use Fingerly\AiAgentId;
+use Fingerly\AiProvider;
 use Fingerly\AiPurpose;
 use Fingerly\AiRuntime;
 use Fingerly\AiVerificationMethod;
@@ -182,6 +184,23 @@ final class EnumsTest extends TestCase
         yield 'BillingStatus' => [BillingStatus::class, ['free', 'active', 'past_due', 'blocked']];
 
         yield 'VisitorKind' => [VisitorKind::class, ['human', 'ai_bot', 'automation', 'search_crawler', 'unknown']];
+
+        yield 'AiAgentId' => [AiAgentId::class, [
+            'gptbot', 'oai-searchbot', 'chatgpt-user', 'chatgpt-agent',
+            'claude-agent', 'claude-user', 'claude-searchbot', 'claudebot', 'claude-web', 'anthropic-ai',
+            'google-agent', 'google-notebooklm', 'gemini-deep-research', 'google-cloudvertexbot',
+            'perplexity-user', 'perplexitybot',
+            'meta-externalfetcher', 'meta-externalagent', 'meta-webindexer',
+            'amzn-user', 'amzn-searchbot', 'amazonbot',
+            'mistralai-user', 'duckassistbot', 'bytespider', 'ccbot', 'youbot', 'diffbot', 'cohere-ai',
+            'timpibot', 'omgili', 'imagesiftbot', 'ai2bot', 'browserbase',
+        ]];
+
+        yield 'AiProvider' => [AiProvider::class, [
+            'openai', 'anthropic', 'google', 'perplexity', 'meta', 'amazon', 'mistral-ai', 'duckduckgo',
+            'bytedance', 'common-crawl', 'you-com', 'diffbot', 'cohere', 'timpi', 'webz-io', 'imagesift',
+            'allen-institute-for-ai', 'browserbase',
+        ]];
 
         yield 'AiPurpose' => [AiPurpose::class, ['training', 'search', 'user_fetch', 'agent']];
 
