@@ -7,16 +7,13 @@ namespace Fingerly;
 /**
  * The AI agent behind an event whose `visitorKind` is {@see VisitorKind::AI_BOT}.
  *
- * The agent is named by a Web Bot Auth signature when the request carried one,
- * otherwise by its user agent. {@see self::$verification} says how far that was
- * checked: {@see AiVerificationMethod::SIGNATURE} (the operator's published key
- * signed the request) or {@see AiVerificationMethod::IP_LIST} (the address is
- * inside the operator's published ranges), with result
- * {@see AiVerificationResult::PASS}, {@see AiVerificationResult::FAIL} (the
- * name was borrowed), or {@see AiVerificationResult::NOT_ATTEMPTED} with method
- * {@see AiVerificationMethod::NONE} (the operator publishes nothing to check
- * against, or it could not be checked; the name is then only the client's
- * claim). `id`, `provider`, `purpose`, `runtime` and the verification values
+ * The result in {@see self::$verification} is
+ * {@see AiVerificationResult::PASS} (confirmed to come from the operator it
+ * names), {@see AiVerificationResult::FAIL} (the name is borrowed: the request
+ * did not come from that operator) or {@see AiVerificationResult::NOT_ATTEMPTED}
+ * with method {@see AiVerificationMethod::NONE} (it could not be confirmed;
+ * the name is only the client's claim). The method names which check
+ * confirmed it. `id`, `provider`, `purpose`, `runtime` and the verification values
  * are plain strings, so a value the API adds later still reads.
  *
  * Code compares {@see self::$id} with {@see AiAgentId} and {@see self::$provider}
@@ -36,8 +33,8 @@ final class AiAgent
      * @param string         $providerName that company's label for display, such as `OpenAI` or `Anthropic`
      * @param string         $purpose      `training`, `search`, `user_fetch` or `agent`; see {@see AiPurpose}
      * @param string         $runtime      `provider_cloud`, `hosted_browser` or `user_device`; see {@see AiRuntime}
-     * @param bool           $declared     true when the agent named itself, in its user agent or a signature
-     * @param AiVerification $verification how the claimed identity was checked, and what that found
+     * @param bool           $declared     true when the agent named itself
+     * @param AiVerification $verification whether the claimed identity was confirmed, and by which check
      */
     public function __construct(
         public readonly ?string $id,

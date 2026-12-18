@@ -29,7 +29,7 @@ use Fingerly\Proxy\ProxyRequest;
  * ```
  *
  * The SDK decides nothing about the visitor: it sends the raw `User-Agent`,
- * the client address, `Host`, the method and the Web Bot Auth headers, and
+ * the client address, `Host`, the method and the `Signature` headers, and
  * remembers the answers. What it does decide is which of your own responses
  * are worth reporting: HTML pages and `/robots.txt`, `/llms.txt` and
  * `/llms-full.txt` by default.
@@ -256,7 +256,8 @@ final class AgentSightings
      * The answer is {@see AgentSighting::unknown()} (its `visitorKind` is
      * `''`) until a report of the same user agent,
      * address and Signature-Agent has been answered, after the answer's
-     * `ttl`, for a signed request, and whenever reporting is off. Serve such
+     * `ttl`, for a request carrying `Signature` and `Signature-Input`, and
+     * whenever reporting is off. Serve such
      * a request as usual.
      */
     public function lookup(ProxyRequest $request): AgentSighting

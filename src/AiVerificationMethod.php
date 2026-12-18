@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * How an AI agent's claimed identity was checked: `AiVerification::$method`.
- * The API can add values, so keep a default branch.
+ * Which check confirmed an AI agent's claimed identity:
+ * `AiVerification::$method`. The API can add values, so keep a default branch.
  */
 final class AiVerificationMethod
 {
-    /** A signed request. */
+    /** The `signature` check. */
     public const SIGNATURE = 'signature';
 
-    /** The operator's published address ranges. */
+    /** The `ip_list` check. */
     public const IP_LIST = 'ip_list';
 
-    /** A reverse lookup confirmed forward. */
+    /** The `reverse_dns` check. */
     public const REVERSE_DNS = 'reverse_dns';
 
-    /** No check was made. */
+    /** No check confirmed it. */
     public const NONE = 'none';
 
     /** Every method, in the order listed. */

@@ -61,12 +61,12 @@
   `AgentSightingReport`, `AgentSightingsAnswer` and `AgentSighting`.
 - `Event::$ai` names the AI agent behind an `ai_bot` event as an `AiAgent`
   (name, provider, purpose, runtime, whether it declared itself, and an
-  `AiVerification` of how far its claim was checked), with the `AiPurpose`,
+  `AiVerification` of whether its claim was confirmed), with the `AiPurpose`,
   `AiRuntime`, `AiVerificationMethod` and `AiVerificationResult` constants.
 - `events->list()` filters on `kind`, `ai_provider` and `ai_purpose`.
 - `Signal::AI_SPOOFED` and `Signal::IDENTITY_OBFUSCATED` were added;
   `Signal::VPN_TIMEZONE`, which the server no longer sends, was removed.
-- The proxy forwards the Web Bot Auth `Signature`, `Signature-Input` and
+- The proxy forwards the `Signature`, `Signature-Input` and
   `Signature-Agent` headers, each at most 4096 bytes.
 - `ApiException::getRateLimitScope()` names the limit behind a `429`
   (`ApiException::RATE_LIMIT_SCOPE_DAILY` for the daily allowance).

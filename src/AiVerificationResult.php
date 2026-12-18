@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * What checking an AI agent's identity found: `AiVerification::$result`. The
- * API can add values, so keep a default branch.
+ * Whether an AI agent's claimed identity was confirmed:
+ * `AiVerification::$result`. The API can add values, so keep a default branch.
  */
 final class AiVerificationResult
 {
-    /** The claim held. */
+    /** Confirmed to come from the operator it names. */
     public const PASS = 'pass';
 
-    /** The claim was checked and did not hold. */
+    /** The name is borrowed: the request did not come from that operator. */
     public const FAIL = 'fail';
 
-    /** No check was made. */
+    /** It could not be confirmed; the name is only the client's claim. */
     public const NOT_ATTEMPTED = 'not_attempted';
 
     /** Every result, in the order listed. */

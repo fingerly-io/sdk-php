@@ -17,7 +17,7 @@ final class Sighting
 {
     /**
      * The longest header value reported, in bytes as the API reads them; the
-     * API refuses a longer user agent or Web Bot Auth header, and this SDK
+     * API refuses a longer user agent or `Signature` header, and this SDK
      * holds `Host` and the method to it too.
      */
     public const MAX_HEADER_BYTES = 4096;
@@ -54,11 +54,10 @@ final class Sighting
      * user agent or a method over the limit as the API reads it, or no
      * single client address.
      *
-     * A Web Bot Auth header that is empty, only whitespace or over the limit
+     * A `Signature` header that is empty, only whitespace or over the limit
      * counts as absent before anything
      * else is decided, so the key and `signed` are computed from what is sent.
-     * `Host` is sent as received, or left out when empty or over the limit;
-     * the API uses it only to check a signature.
+     * `Host` is sent as received, or left out when empty or over the limit.
      */
     public static function of(
         string $userAgent,

@@ -25,7 +25,7 @@ final class AgentSighting
 
     /**
      * @param int          $ttl         seconds the answer may be reused for the same user agent, address
-     *                                  and Signature-Agent; 0 for a signed request, which is checked every time
+     *                                  and Signature-Agent; 0 for a request carrying Signature and Signature-Input
      * @param string       $visitorKind `human`, `ai_bot`, `automation` or `search_crawler`; see {@see VisitorKind}.
      *                                  {@see VisitorKind::UNKNOWN} with ttl 0 for a request the API could not
      *                                  use, which is never remembered. `''` for {@see self::unknown()}

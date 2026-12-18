@@ -77,7 +77,7 @@ final class Proxy
     ];
 
     /**
-     * Web Bot Auth headers an AI agent's browser signs the request with,
+     * The `Signature`, `Signature-Input` and `Signature-Agent` headers,
      * forwarded when present, header-safe and at most
      * {@see self::MAX_SIGNATURE_HEADER_BYTES}. The API ignores a longer one,
      * so it is dropped here rather than refused.
@@ -88,7 +88,7 @@ final class Proxy
         'signature-agent',
     ];
 
-    /** The longest Web Bot Auth header value forwarded, in bytes. */
+    /** The longest `Signature` header value forwarded, in bytes. */
     private const MAX_SIGNATURE_HEADER_BYTES = 4096;
 
     /**

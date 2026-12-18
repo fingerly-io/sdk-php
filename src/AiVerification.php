@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** How an {@see AiAgent}'s claimed identity was checked, and what that found. */
+/** Whether an {@see AiAgent}'s claimed identity was confirmed, and by which check. */
 final class AiVerification
 {
     /**

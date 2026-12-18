@@ -247,16 +247,14 @@ and `null` otherwise: an `AiAgent` with the agent's `id`, `name`, `provider`,
 `result`). Code compares `id` with `AiAgentId` (such as `chatgpt-agent`) and
 `provider` with `AiProvider` (such as `openai`); `name` and `providerName` are
 display text (`ChatGPT agent`, `OpenAI`) and are never compared. `id` and
-`provider` are set exactly when `declared` is true, so both are `?string`. The
-agent is named by a Web Bot Auth signature when the request carried one,
-otherwise by its user agent. `verification` says how far that was checked:
-`AiVerificationMethod::SIGNATURE` (the operator's published key signed the
-request) or `AiVerificationMethod::IP_LIST` (the address is inside the
-operator's published ranges), with result `AiVerificationResult::PASS`,
-`AiVerificationResult::FAIL` (the name was borrowed), or
+`provider` are set exactly when `declared` is true, so both are `?string`.
+`verification->result` is `AiVerificationResult::PASS` (confirmed to come from
+the operator it names), `AiVerificationResult::FAIL` (the name is borrowed: the
+request did not come from that operator) or
 `AiVerificationResult::NOT_ATTEMPTED` with method `AiVerificationMethod::NONE`
-(the operator publishes nothing to check against, or it could not be checked;
-the name is then only the client's claim). Only clients that run the Fingerly
+(it could not be confirmed; the name is only the client's claim).
+`verification->method` names which check confirmed it, such as
+`AiVerificationMethod::SIGNATURE` or `AiVerificationMethod::IP_LIST`. Only clients that run the Fingerly
 SDK produce events, so crawlers that do not run JavaScript never appear. `events->list()`
 filters on `kind`, `ai_agent` (an `AiAgentId`), `ai_provider` (an `AiProvider`
 identifier such as `openai`, not the label `OpenAI`) and `ai_purpose`; the
@@ -749,7 +747,7 @@ Use the path the dashboard issued. Blockers look for words such as
 | Deadline | One 5 second deadline covers the whole exchange, so an upstream that never answers, or answers a byte at a time, gets `504 Gateway timeout` rather than holding the browser's connection open. |
 | Upstream failures | An upstream that cannot be reached, drops the connection, answers a redirect or a status outside 200 to 599, or answers a success that is not JSON gets `502 Bad gateway`; a redirect is never followed and its `Location` never relayed. |
 | Error answers | `504` and `502` are short `text/plain` answers marked `no-store`, and the proxy never throws, so the framework never renders its own error page in their place. |
-| Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*` and the Web Bot Auth `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
+| Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*`, `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
 | Proxy identity | The proxy reports itself upstream as `php/0.7.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, plus `Cache-Control: no-store` set by the proxy. It is an allowlist, so nothing on the response names Fingerly, whatever the API adds in future. |
 | Laravel and Symfony | The relayed `Cache-Control: no-store` arrives as `no-store, private`, because `ResponseHeaderBag` appends a visibility directive to any `Cache-Control` without one. That is a narrowing rather than a weakening, so it is left alone. |
@@ -851,12 +849,11 @@ if (AgentSighting::unknown() === $answer) {
 Each adapter also has `lookup($request)` for its own request type. The `ai`
 object is the one events carry, with the same `AiAgentId`, `AiProvider`,
 `AiPurpose`, `AiRuntime`, `AiVerificationMethod` and `AiVerificationResult`
-constants. An agent's name
-comes from what it sent, and `ai->verification` says how far that claim was
-checked: `PASS` means the operator's key or published ranges confirmed it,
-`FAIL` means the name was borrowed, and `NOT_ATTEMPTED` leaves it the
-client's claim. A signed request (Web Bot Auth) is
-checked every time and never remembered, so `lookup()` answers unknown for it.
+constants. `ai->verification` says whether the agent's name was confirmed:
+`PASS` means it comes from the operator it names, `FAIL` means the name is
+borrowed, and `NOT_ATTEMPTED` leaves it the client's claim. A request carrying
+`Signature` and `Signature-Input` is never remembered, so `lookup()` answers
+unknown for it.
 
 ### What is reported
 
@@ -875,12 +872,12 @@ path under PSR-15.
 
 For each reported request, exactly these are sent: the `User-Agent` as
 received, the client address from your `client_ip` callback, `Host`, the
-method, and the Web Bot Auth `Signature`, `Signature-Input` and
+method, and the `Signature`, `Signature-Input` and
 `Signature-Agent` headers when present, plus a count. Never the path, the
 query string, cookies, `Authorization`, any other header, the body or the
 response, and the SDK logs none of them. A request whose `User-Agent` or
 method is over 4096 bytes, or whose `client_ip` callback gives no single
-address, is not reported; a `Host` or Web Bot Auth header over 4096 bytes is
+address, is not reported; a `Host` or `Signature` header over 4096 bytes is
 left out. Lengths are counted as Fingerly reads them, where each byte that is
 not UTF-8 arrives as a three-byte U+FFFD. An answer item the SDK cannot read
 leaves that one request unknown. So does a request Fingerly could not use: it
@@ -892,7 +889,7 @@ remembered, and the rest of the batch is answered as usual.
 | | |
 | --- | --- |
 | Answers remembered | 4096 by default (`capacity`; a larger value is held to 65536), least recently used dropped first, each for the `ttl` Fingerly gave, a day at most. About 1.5 MB at the default, about 25 MB at the most. When Fingerly's rules change, every remembered answer is dropped. |
-| Pending reports | At most 1000, the batch being sent included. Repeats of the same request are one report with a count, cache hits included, so the console counts them; signed requests are never folded. When the buffer is full, a new request is not reported and `droppedCount()` goes up. |
+| Pending reports | At most 1000, the batch being sent included. Repeats of the same request are one report with a count, cache hits included, so the console counts them; requests carrying `Signature` and `Signature-Input` are never folded. When the buffer is full, a new request is not reported and `droppedCount()` goes up. |
 | Sending | Up to 200 reports per call, when 200 or 64 KiB are pending or 2 seconds after the oldest, at most one call at a time, each with a 5 second deadline. A due send after a response makes one call, so a slow API holds a worker for one deadline at most; `flush()` starts no call after 10 seconds. Never on the request being served. |
 | Failures | Requests are served as usual and `lookup()` keeps answering. A rate limit keeps the reports until `Retry-After` has passed, a second at least and a day at most; a wrong or revoked key drops them and pauses sending for a minute; a `503` or a network error before any answer keeps them and retries with backoff from 1 to 60 seconds; a call that timed out, or whose connection failed, after it was sent is dropped rather than counted twice, and sending backs off the same way; a `422` (no item in the batch was usable) and any other answer drop them. A failure is logged at most once a minute, and no log line holds a reported field. |
 
