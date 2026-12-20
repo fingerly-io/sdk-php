@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Identifiers `EventTrigger::$signal` (signal groups) and the archived document's `risk.triggers[].signal` (detectors) can hold.
+ * Identifiers `EventTrigger::$signal` (signals), `EventTrigger::$group` and the keys of `Event::$checks` (signal groups) can hold.
  *
- * Event reads report each trigger under its signal group, such as `vpn`;
- * `visitor.suspect` webhooks and the archived document's `risk.triggers` carry
- * the detector, such as `vpn_public`, with its group beside it. Many groups
- * share their detector's name, so each identifier is here once.
+ * Each trigger carries the raw signal, such as `vpn_public`, with the group it
+ * was scored under beside it, such as `vpn`. Many groups share a signal's
+ * name, so each identifier is here once, and a group check reads `$group`:
+ * `Signal::VPN === $trigger->group`.
  *
  * Like every constant class in this package, each constant is the wire string
- * itself, so `Signal::VPN === $trigger->signal` compares strings, and the
- * field stays a string: a signal the server adds later still arrives, and is
- * only missing from `ALL`.
+ * itself, so `Signal::VPN_PUBLIC === $trigger->signal` compares strings, and
+ * the field stays a string: a signal the server adds later still arrives, and
+ * is only missing from `ALL`.
  */
 final class Signal
 {

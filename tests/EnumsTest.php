@@ -16,6 +16,8 @@ use Fingerly\AttestationStatus;
 use Fingerly\AttestSkippedReason;
 use Fingerly\BillingStatus;
 use Fingerly\Browser;
+use Fingerly\CheckReason;
+use Fingerly\CheckResult;
 use Fingerly\Confidence;
 use Fingerly\DeviceKind;
 use Fingerly\Environment;
@@ -139,6 +141,10 @@ final class EnumsTest extends TestCase
 
         yield 'Confidence' => [Confidence::class, ['low', 'medium', 'high']];
 
+        yield 'CheckResult' => [CheckResult::class, ['found', 'not_found', 'not_checked']];
+
+        yield 'CheckReason' => [CheckReason::class, ['no_history', 'learning', 'not_in_report', 'not_supported']];
+
         yield 'AttestationState' => [AttestationState::class, ['attested', 'not_attested', 'failed']];
 
         yield 'AttestationStatus' => [AttestationStatus::class, ['verified', 'indeterminate', 'invalid', 'absent', 'unconfigured']];
@@ -194,12 +200,13 @@ final class EnumsTest extends TestCase
             'amzn-user', 'amzn-searchbot', 'amazonbot',
             'mistralai-user', 'duckassistbot', 'bytespider', 'ccbot', 'youbot', 'diffbot', 'cohere-ai',
             'timpibot', 'omgili', 'imagesiftbot', 'ai2bot', 'browserbase',
+            'anchor-browser',
         ]];
 
         yield 'AiProvider' => [AiProvider::class, [
             'openai', 'anthropic', 'google', 'perplexity', 'meta', 'amazon', 'mistral-ai', 'duckduckgo',
             'bytedance', 'common-crawl', 'you-com', 'diffbot', 'cohere', 'timpi', 'webz-io', 'imagesift',
-            'allen-institute-for-ai', 'browserbase',
+            'allen-institute-for-ai', 'browserbase', 'anchor-browser',
         ]];
 
         yield 'AiPurpose' => [AiPurpose::class, ['training', 'search', 'user_fetch', 'agent']];

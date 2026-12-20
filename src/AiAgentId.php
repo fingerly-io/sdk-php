@@ -119,6 +119,12 @@ final class AiAgentId
      */
     public const BROWSERBASE = 'browserbase';
 
+    /**
+     * Anchor Browser, operated by {@see AiProvider::ANCHOR_BROWSER}; a cloud browser
+     * an agent drives. The identifier names the platform, not the agent driving it.
+     */
+    public const ANCHOR_BROWSER = 'anchor-browser';
+
     /** Every agent identifier, in the order listed. */
     public const ALL = [
         self::GPTBOT,
@@ -155,6 +161,7 @@ final class AiAgentId
         self::IMAGESIFTBOT,
         self::AI2BOT,
         self::BROWSERBASE,
+        self::ANCHOR_BROWSER,
     ];
 
     private function __construct() {}
