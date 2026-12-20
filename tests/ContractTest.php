@@ -457,6 +457,33 @@ final class ContractTest extends TestCase
         }
     }
 
+    /**
+     * The API document's closed sets for a trigger and a check are the
+     * constants this SDK names: every raw signal and group is a `Signal`, the
+     * groups are exactly the `Checks` properties, and the results and
+     * confidences are `CheckResult` and `Confidence`.
+     */
+    public function testTriggerAndCheckEnumsMatchTheConstants(): void
+    {
+        $schemas = self::json('openapi.json')['components']['schemas'] ?? null;
+        self::assertIsArray($schemas);
+        $trigger = $schemas['EventTriggerOut']['properties'] ?? null;
+        $check = $schemas['CheckOut']['properties'] ?? null;
+        self::assertIsArray($trigger);
+        self::assertIsArray($check);
+
+        $signals = $trigger['signal']['enum'] ?? null;
+        $groups = $trigger['group']['enum'] ?? null;
+        self::assertIsArray($signals);
+        self::assertIsArray($groups);
+        self::assertSame($groups, array_keys(Checks::FIELDS));
+        self::assertEqualsCanonicalizing(Signal::ALL, array_values(array_unique([...$signals, ...$groups])));
+
+        self::assertSame(CheckResult::ALL, $check['result']['enum'] ?? null);
+        self::assertSame(Confidence::ALL, $check['confidence']['enum'] ?? null);
+        self::assertSame(Confidence::ALL, $trigger['confidence']['enum'] ?? null);
+    }
+
     public function testKeepsAnUnknownGroupAndReason(): void
     {
         $fixture = self::fixtureNamed('event_checks');
