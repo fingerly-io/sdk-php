@@ -14,6 +14,12 @@
 - `Event::$visitor` holds when the visitor was first and last seen, and
   `Event::$velocity` counts recent identifications of the event's subject and
   of its address over 5 minutes, 1 hour and 24 hours.
+- `Velocity::$distinctNetworks` and `Velocity::$distinctCountries` count the
+  distinct networks (an IPv4 /24 or an IPv6 /40) and countries the subject came
+  from over the same windows, this event included, exact to the minute.
+  Networks stop at 48, meaning 48 or more, and countries at 16, meaning 16 or
+  more. A visitor on both IPv4 and IPv6, or behind a relay that rotates
+  addresses, counts each network it used.
 - Triggers are now one per raw signal, such as `vpn_public`, and the new
   `EventTrigger::$group` names the group it was scored under, such as `vpn`.
   Code that compared `$signal` with a group constant compares `$group` instead.

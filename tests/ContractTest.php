@@ -418,6 +418,10 @@ final class ContractTest extends TestCase
         self::assertSame([1, 3, 12], [$velocity->events->minutes5, $velocity->events->hours1, $velocity->events->hours24]);
         self::assertNotNull($velocity->ipEvents);
         self::assertSame([2, 7, 40], [$velocity->ipEvents->minutes5, $velocity->ipEvents->hours1, $velocity->ipEvents->hours24]);
+        self::assertNotNull($velocity->distinctNetworks);
+        self::assertSame([1, 2, 3], [$velocity->distinctNetworks->minutes5, $velocity->distinctNetworks->hours1, $velocity->distinctNetworks->hours24]);
+        self::assertNotNull($velocity->distinctCountries);
+        self::assertSame([1, 1, 2], [$velocity->distinctCountries->minutes5, $velocity->distinctCountries->hours1, $velocity->distinctCountries->hours24]);
 
         self::assertEquals(
             [
@@ -525,7 +529,12 @@ final class ContractTest extends TestCase
     public function testReadsPartialVisitorAndVelocity(): void
     {
         $fixture = self::fixtureNamed('event_checks');
-        unset($fixture['body']['visitor']['last_seen_at'], $fixture['body']['velocity']['ip_events']);
+        unset(
+            $fixture['body']['visitor']['last_seen_at'],
+            $fixture['body']['velocity']['ip_events'],
+            $fixture['body']['velocity']['distinct_networks'],
+            $fixture['body']['velocity']['distinct_countries'],
+        );
         $this->serve($fixture);
 
         $event = $this->client()->events->get('req_1');
@@ -534,6 +543,8 @@ final class ContractTest extends TestCase
         self::assertNotNull($event->velocity);
         self::assertNotNull($event->velocity->events);
         self::assertNull($event->velocity->ipEvents);
+        self::assertNull($event->velocity->distinctNetworks);
+        self::assertNull($event->velocity->distinctCountries);
     }
 
     public function testRefusesAMalformedCheck(): void

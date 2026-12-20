@@ -314,9 +314,16 @@ last seen before this event (`lastSeenAt`, `null` for a new visitor), both
 the last seen time of a production event. `Event::$velocity` counts recent
 identifications in three trailing windows (`minutes5`, `hours1`, `hours24`):
 `events` for this event's subject (the visitor on the web, the install in an
-app) and `ipEvents` for its address. Each count includes this event and is
-scoped to the project, environment and platform. Each of the three is `null`
-when the server could not tell, or is older than these fields.
+app) and `ipEvents` for its address. Their `hours1` and `hours24` are
+bucketed: they cover at least their window and up to five minutes or an hour
+more. Two more windows of the same shape count what the subject came from and
+are exact to the minute: `distinctNetworks` counts distinct networks (an IPv4
+/24 or an IPv6 /40), at most 48, meaning 48 or more, and can rarely be one low;
+`distinctCountries` counts distinct countries, at most 16, meaning 16 or more.
+A visitor on both IPv4 and IPv6, or behind a relay that rotates addresses,
+counts each network it used. Each count includes this event and is scoped to
+the project, environment and platform. `Event::$visitor` and each window are
+`null` when the server could not tell, or is older than these fields.
 
 ### Verify a backend action
 
