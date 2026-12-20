@@ -11,8 +11,14 @@ use Fingerly\AiRuntime;
 use Fingerly\AiVerificationMethod;
 use Fingerly\AiVerificationResult;
 use Fingerly\ApiException;
+use Fingerly\Check;
+use Fingerly\CheckReason;
+use Fingerly\CheckResult;
+use Fingerly\Checks;
 use Fingerly\Client;
+use Fingerly\Confidence;
 use Fingerly\EventTrigger;
+use Fingerly\Signal;
 use Fingerly\VisitorKind;
 use Fingerly\Webhook;
 use PHPUnit\Framework\TestCase;
@@ -91,6 +97,10 @@ final class ContractTest extends TestCase
             self::assertSame($body['visitor_kind'] ?? null, $event->visitorKind, $fixture['name']);
             // ai is absent on every row that is not an AI agent.
             self::assertSame(isset($body['ai']), null !== $event->ai, $fixture['name']);
+            // checks, visitor and velocity are optional: absent stays null.
+            self::assertSame(isset($body['checks']), null !== $event->checks, $fixture['name']);
+            self::assertSame(isset($body['visitor']), null !== $event->visitor, $fixture['name']);
+            self::assertSame(isset($body['velocity']), null !== $event->velocity, $fixture['name']);
         }
     }
 
@@ -368,6 +378,149 @@ final class ContractTest extends TestCase
             EventTrigger::V3_SIGNALS,
             array_map(static fn (EventTrigger $t): string => $t->signal, $event->triggers),
         );
+    }
+
+    public function testReadsTheChecksFixture(): void
+    {
+        $this->serve(self::fixtureNamed('event_checks'));
+        $event = $this->client()->events->get('req_1');
+
+        $checks = $event->checks;
+        self::assertNotNull($checks);
+        self::assertSame([], $checks->others);
+
+        self::assertEquals(new Check(CheckResult::NOT_FOUND), $checks->tor);
+        self::assertEquals(new Check(CheckResult::NOT_FOUND, partial: true), $checks->residentialProxy);
+        self::assertEquals(new Check(CheckResult::FOUND, confidence: Confidence::HIGH), $checks->vpn);
+        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NO_HISTORY), $checks->deviceFarm);
+        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NOT_IN_REPORT), $checks->browserTampering);
+        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NOT_SUPPORTED), $checks->developerTools);
+        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::LEARNING), $checks->highActivity);
+        // A group the event carries no answer for stays null.
+        self::assertNull($checks->bot);
+        self::assertNull($checks->get(Signal::BOT));
+        self::assertSame($checks->vpn, $checks->get(Signal::VPN));
+        self::assertSame(
+            [Signal::TOR, Signal::BROWSER_TAMPERING, Signal::DEVELOPER_TOOLS, Signal::DEVICE_FARM,
+                Signal::RESIDENTIAL_PROXY, Signal::HIGH_ACTIVITY, Signal::VPN],
+            array_keys($checks->all()),
+        );
+
+        $visitor = $event->visitor;
+        self::assertNotNull($visitor);
+        self::assertSame('2026-09-15T08:30:00.123+00:00', $visitor->firstSeenAt->format('Y-m-d\TH:i:s.vP'));
+        self::assertNotNull($visitor->lastSeenAt);
+        self::assertSame('2026-09-17T11:00:00.000+00:00', $visitor->lastSeenAt->format('Y-m-d\TH:i:s.vP'));
+
+        $velocity = $event->velocity;
+        self::assertNotNull($velocity);
+        self::assertNotNull($velocity->events);
+        self::assertSame([1, 3, 12], [$velocity->events->minutes5, $velocity->events->hours1, $velocity->events->hours24]);
+        self::assertNotNull($velocity->ipEvents);
+        self::assertSame([2, 7, 40], [$velocity->ipEvents->minutes5, $velocity->ipEvents->hours1, $velocity->ipEvents->hours24]);
+
+        self::assertEquals(
+            [
+                new EventTrigger(Signal::VPN_PUBLIC, 20, Confidence::HIGH, Signal::VPN),
+                new EventTrigger(Signal::VPN_MOBILE, 10, Confidence::MEDIUM, Signal::VPN),
+            ],
+            $event->triggers,
+        );
+    }
+
+    /**
+     * One typed property per group the server scores, keyed by the same wire
+     * keys, so a group the server adds fails here until this SDK names it.
+     */
+    public function testChecksFieldsAreExactlyTheServerGroups(): void
+    {
+        $groups = self::json('fixtures.json')['groups'];
+        self::assertIsArray($groups);
+        self::assertCount(36, $groups);
+
+        self::assertEqualsCanonicalizing($groups, array_keys(Checks::FIELDS));
+        self::assertSame($groups, array_keys(Checks::FIELDS), 'Checks::FIELDS is not in catalogue order');
+        self::assertSame([], array_values(array_diff($groups, Signal::ALL)), 'a group has no Signal constant');
+
+        $properties = [];
+        foreach ((new \ReflectionClass(Checks::class))->getProperties() as $property) {
+            $type = $property->getType();
+            if ($type instanceof \ReflectionNamedType && Check::class === $type->getName()) {
+                $properties[] = $property->getName();
+            }
+        }
+        self::assertSame(array_values(Checks::FIELDS), $properties);
+
+        // Each property is the camel-cased group key.
+        foreach (Checks::FIELDS as $group => $property) {
+            self::assertSame(lcfirst(str_replace('_', '', ucwords($group, '_'))), $property, $group);
+        }
+    }
+
+    public function testKeepsAnUnknownGroupAndReason(): void
+    {
+        $fixture = self::fixtureNamed('event_checks');
+        $fixture['body']['checks']['a_group_added_later'] = ['result' => 'found', 'confidence' => 'low'];
+        $fixture['body']['checks']['vpn'] = ['result' => 'not_checked', 'reason' => 'a_reason_added_later'];
+        $fixture['body']['checks']['tor'] = ['result' => 'a_result_added_later'];
+        $this->serve($fixture);
+
+        $checks = $this->client()->events->get('req_1')->checks;
+        self::assertNotNull($checks);
+
+        $later = new Check(CheckResult::FOUND, confidence: Confidence::LOW);
+        self::assertEquals(['a_group_added_later' => $later], $checks->others);
+        self::assertEquals($later, $checks->get('a_group_added_later'));
+        self::assertArrayHasKey('a_group_added_later', $checks->all());
+
+        self::assertNotNull($checks->vpn);
+        self::assertSame(CheckResult::NOT_CHECKED, $checks->vpn->result);
+        self::assertSame('a_reason_added_later', $checks->vpn->reason);
+        self::assertNotContains($checks->vpn->reason, CheckReason::ALL);
+        self::assertNotNull($checks->tor);
+        self::assertSame('a_result_added_later', $checks->tor->result);
+    }
+
+    public function testReadsAnEventWithoutTheNewFields(): void
+    {
+        $fixture = self::fixtureNamed('event_checks');
+        unset($fixture['body']['checks'], $fixture['body']['visitor'], $fixture['body']['velocity']);
+        $fixture['body']['triggers'] = [['signal' => 'vpn', 'weight' => 20, 'confidence' => 'high']];
+        $this->serve($fixture);
+
+        $event = $this->client()->events->get('req_1');
+        self::assertNull($event->checks);
+        self::assertNull($event->visitor);
+        self::assertNull($event->velocity);
+        self::assertNull($event->triggers[0]->group);
+    }
+
+    public function testReadsPartialVisitorAndVelocity(): void
+    {
+        $fixture = self::fixtureNamed('event_checks');
+        unset($fixture['body']['visitor']['last_seen_at'], $fixture['body']['velocity']['ip_events']);
+        $this->serve($fixture);
+
+        $event = $this->client()->events->get('req_1');
+        self::assertNotNull($event->visitor);
+        self::assertNull($event->visitor->lastSeenAt);
+        self::assertNotNull($event->velocity);
+        self::assertNotNull($event->velocity->events);
+        self::assertNull($event->velocity->ipEvents);
+    }
+
+    public function testRefusesAMalformedCheck(): void
+    {
+        $fixture = self::fixtureNamed('event_checks');
+        $fixture['body']['checks']['vpn'] = 'found';
+        $this->serve($fixture);
+
+        try {
+            $this->client()->events->get('req_1');
+            self::fail('a check that is not an object was read');
+        } catch (ApiException $e) {
+            self::assertSame('invalid_response', $e->getErrorCode());
+        }
     }
 
     private static function contractDir(): string

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0
+
+- `Event::$checks` answers, for each signal group, whether it was found on
+  the event: a `Checks` with one property per group (such as `vpn`, `tor` and
+  `residentialProxy`), each a `Check` with a `result`, plus a `reason` when the
+  group was not checked, a `confidence` when it was found and `partial` when
+  only some of its signals could run. A group the server adds later is kept in
+  `Checks::$others` under its key, and `Checks::get()` reads any group by key.
+- New `CheckResult` (`FOUND`, `NOT_FOUND`, `NOT_CHECKED`) and `CheckReason`
+  (`NO_HISTORY`, `LEARNING`, `NOT_IN_REPORT`, `NOT_SUPPORTED`) constants. The
+  API can add reasons, so `Check::$reason` stays a string.
+- `Event::$visitor` holds when the visitor was first and last seen, and
+  `Event::$velocity` counts recent identifications of the event's subject and
+  of its address over 5 minutes, 1 hour and 24 hours.
+- Triggers are now one per raw signal, such as `vpn_public`, and the new
+  `EventTrigger::$group` names the group it was scored under, such as `vpn`.
+  Code that compared `$signal` with a group constant compares `$group` instead.
+- Every new field is null when the server does not send it.
+
 ## 0.8.0
 
 - `AiAgentId::ANCHOR_BROWSER` and `AiProvider::ANCHOR_BROWSER` (`anchor-browser`)

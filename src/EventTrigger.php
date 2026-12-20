@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * One signal group that contributed to an event's suspect score.
+ * One signal that contributed to an event's suspect score, with the group it
+ * was scored under.
  *
  * The `SIGNAL_*` constants are the same strings as {@see Signal}'s.
  */
@@ -40,14 +41,18 @@ final class EventTrigger
     ];
 
     /**
-     * @param string      $signal     the signal group, such as `vpn` or `attestation_failed`; the individual detectors are in the archived document's `risk.triggers`; see {@see Signal}
-     * @param int         $weight     the group's combined weight in this score
+     * @param string      $signal     the raw signal, such as `vpn_public`; see {@see Signal}
+     * @param int         $weight     the signal's weight in this score
      * @param null|string $confidence `low`, `medium` or `high`; see {@see Confidence}
+     * @param null|string $group      the group the signal was scored under, such as `vpn`, which is the key of its
+     *                                entry in `Event::$checks`; see {@see Signal}. Null from a server that does not
+     *                                send it
      */
     public function __construct(
         public readonly string $signal,
         public readonly int $weight,
         public readonly ?string $confidence = null,
+        public readonly ?string $group = null,
     ) {}
 
     /**
@@ -70,6 +75,7 @@ final class EventTrigger
                 signal: Json::string($row, 'signal'),
                 weight: (int) ($row['weight'] ?? 0),
                 confidence: Json::nullableString($row, 'confidence'),
+                group: Json::nullableString($row, 'group'),
             );
         }
 

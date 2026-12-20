@@ -27,7 +27,8 @@ final class Event
      * @param string                    $sdkVersion       the SDK build that submitted the identification
      * @param null|int                  $suspectScore     null when the request was not scored; never read null as 0
      * @param null|string               $suspectLevel     `low`, `medium` or `high` ({@see SuspectLevel}); null when not scored
-     * @param list<EventTrigger>        $triggers         never null from the API: an event about which nothing fired
+     * @param list<EventTrigger>        $triggers         one entry per signal that fired, each with its group; never
+     *                                                    null from the API: an event about which nothing fired
      *                                                    carries an empty list
      * @param bool                      $hasDocument      whether the full submission was archived
      * @param null|string               $origin           the page's origin, when the browser sent one
@@ -62,6 +63,12 @@ final class Event
      * @param null|AiAgent              $ai               the AI agent behind the event, present only when $visitorKind is
      *                                                    {@see VisitorKind::AI_BOT}; see {@see AiAgent::$verification}
      *                                                    for whether its claim was confirmed
+     * @param null|Checks               $checks           each signal group's answer: found, not found or not checked;
+     *                                                    null on an unscored event or from a server that does not
+     *                                                    send it
+     * @param null|VisitorTimes         $visitor          when the visitor was first and last seen; null when unknown
+     * @param null|Velocity             $velocity         recent identification counts for the subject and the
+     *                                                    address; null when unknown
      */
     public function __construct(
         public readonly string $requestId,
@@ -96,6 +103,9 @@ final class Event
         public readonly ?string $projectId = null,
         public readonly ?string $reason = null,
         public readonly ?AiAgent $ai = null,
+        public readonly ?Checks $checks = null,
+        public readonly ?VisitorTimes $visitor = null,
+        public readonly ?Velocity $velocity = null,
     ) {}
 
     /**
@@ -171,6 +181,9 @@ final class Event
             projectId: Json::nullableString($body, 'project_id'),
             reason: Json::nullableString($body, 'reason'),
             ai: AiAgent::fromMember($body['ai'] ?? null),
+            checks: Checks::fromMember($body['checks'] ?? null),
+            visitor: VisitorTimes::fromMember($body['visitor'] ?? null),
+            velocity: Velocity::fromMember($body['velocity'] ?? null),
         );
     }
 }

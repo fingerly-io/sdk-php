@@ -16,6 +16,8 @@ use Fingerly\AttestationStatus;
 use Fingerly\AttestSkippedReason;
 use Fingerly\BillingStatus;
 use Fingerly\Browser;
+use Fingerly\CheckReason;
+use Fingerly\CheckResult;
 use Fingerly\Confidence;
 use Fingerly\DeviceKind;
 use Fingerly\Environment;
@@ -138,6 +140,10 @@ final class EnumsTest extends TestCase
         yield 'SuspectLevel' => [SuspectLevel::class, ['low', 'medium', 'high']];
 
         yield 'Confidence' => [Confidence::class, ['low', 'medium', 'high']];
+
+        yield 'CheckResult' => [CheckResult::class, ['found', 'not_found', 'not_checked']];
+
+        yield 'CheckReason' => [CheckReason::class, ['no_history', 'learning', 'not_in_report', 'not_supported']];
 
         yield 'AttestationState' => [AttestationState::class, ['attested', 'not_attested', 'failed']];
 

@@ -39,7 +39,7 @@ and scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   composer require fingerly/fingerly-php:^0.8.0
+   composer require fingerly/fingerly-php:^0.9.0
    ```
 
 3. **Read an event.**
@@ -201,9 +201,11 @@ release has not heard of.
 
 | Class | Field | Values |
 | --- | --- | --- |
-| `Signal` | `EventTrigger::$signal` (groups) and `risk.triggers[].signal` (detectors) | every signal group and detector, such as `VPN`, `VPN_PUBLIC` and `FINGERPRINT_SUPPRESSED` |
+| `Signal` | `EventTrigger::$signal` (signals), `EventTrigger::$group` and the keys of `Event::$checks` (groups) | every signal and signal group, such as `VPN`, `VPN_PUBLIC` and `FINGERPRINT_SUPPRESSED` |
 | `SuspectLevel` | `Event::$suspectLevel`, webhook `$data['level']` | `LOW`, `MEDIUM`, `HIGH` |
-| `Confidence` | `EventTrigger::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
+| `Confidence` | `EventTrigger::$confidence`, `Check::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
+| `CheckResult` | `Check::$result` | `FOUND`, `NOT_FOUND`, `NOT_CHECKED` |
+| `CheckReason` | `Check::$reason`, which the API can add to, so keep a default branch | `NO_HISTORY`, `LEARNING`, `NOT_IN_REPORT`, `NOT_SUPPORTED` |
 | `EventState` | `Event::$state` | `ENRICHED`, `UNAVAILABLE`, and `PENDING`, which a read throws as `isPending()` |
 | `Environment` | `Event::$environment` | `PRODUCTION`, `STAGING`, `DEVELOPMENT` |
 | `Platform` | `Event::$platform` | `WEB`, `ANDROID`, `IOS` |
@@ -231,10 +233,10 @@ release has not heard of.
 | `WebhookEnvironment` | `WebhookEvent::$environment` | `LIVE`, `TEST` |
 
 All live in the `Fingerly` namespace. A constant's name is its value
-upper-cased, with `.`, `-` and spaces as `_` (`VerifyReason::OK` is `''`). Event reads report
-each trigger under its signal group (`Signal::VPN`), while `visitor.suspect`
-webhooks and the archived document's `risk.triggers` carry the detector
-(`Signal::VPN_PUBLIC`) with its group beside it. The `SIGNAL_*` constants on
+upper-cased, with `.`, `-` and spaces as `_` (`VerifyReason::OK` is `''`). Each
+trigger carries the raw signal in `$signal` (`Signal::VPN_PUBLIC`) and the group
+it was scored under in `$group` (`Signal::VPN`), so a check for a whole group
+reads `$group`. The `SIGNAL_*` constants on
 `EventTrigger`, its `V3_SIGNALS` list and the `REASON_*` constants on
 `EventVerification` are the same strings.
 
@@ -280,6 +282,42 @@ if (AiAgentId::CHATGPT_AGENT === $event->ai?->id
 }
 ```
 
+### Checks, visitor times and velocity
+
+`Event::$checks` answers, for each signal group, whether it was found on this
+event. It has one property per group, such as `vpn`, `tor` and
+`residentialProxy`, each a `Check` or `null` when the event carries no answer
+for that group, and `$checks` itself is `null` on an unscored event. A `Check`
+has a `result`: `CheckResult::FOUND` (with the strongest `confidence` of the
+group's triggers), `CheckResult::NOT_FOUND` (`partial` is true when only some of
+the group's signals could run) or `CheckResult::NOT_CHECKED` (with a `reason`,
+such as `CheckReason::NOT_SUPPORTED`). Not found is not proof of absence, and
+not checked is not found: compare the result with the constant you mean rather
+than testing it for truth. A group the server adds after this release is kept
+in `$checks->others` under its wire key, and `$checks->get(Signal::VPN)` reads
+any group by key.
+
+```php
+use Fingerly\CheckResult;
+
+$vpn = $event->checks?->vpn;
+if (CheckResult::FOUND === $vpn?->result) {
+    // A VPN was found, with $vpn->confidence.
+} elseif (CheckResult::NOT_CHECKED === $vpn?->result) {
+    // Unknown on this event; $vpn->reason says why. Decide on something else.
+}
+```
+
+`Event::$visitor` holds when the visitor was first seen (`firstSeenAt`) and
+last seen before this event (`lastSeenAt`, `null` for a new visitor), both
+`DateTimeImmutable`. Visitors belong to a project, so a staging visit can be
+the last seen time of a production event. `Event::$velocity` counts recent
+identifications in three trailing windows (`minutes5`, `hours1`, `hours24`):
+`events` for this event's subject (the visitor on the web, the install in an
+app) and `ipEvents` for its address. Each count includes this event and is
+scoped to the project, environment and platform. Each of the three is `null`
+when the server could not tell, or is older than these fields.
+
 ### Verify a backend action
 
 Send the request id from the browser or app to your backend, and verify it
@@ -320,7 +358,7 @@ if (\Fingerly\SuspectLevel::HIGH === $event->suspectLevel) {
     return 'review';
 }
 foreach ($event->triggers as $trigger) {
-    if (\Fingerly\Signal::ATTESTATION_FAILED === $trigger->signal) {
+    if (\Fingerly\Signal::ATTESTATION_FAILED === $trigger->group) {
         return 'refuse';
     }
 }
@@ -748,7 +786,7 @@ Use the path the dashboard issued. Blockers look for words such as
 | Upstream failures | An upstream that cannot be reached, drops the connection, answers a redirect or a status outside 200 to 599, or answers a success that is not JSON gets `502 Bad gateway`; a redirect is never followed and its `Location` never relayed. |
 | Error answers | `504` and `502` are short `text/plain` answers marked `no-store`, and the proxy never throws, so the framework never renders its own error page in their place. |
 | Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*`, `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
-| Proxy identity | The proxy reports itself upstream as `php/0.8.0`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `php/0.9.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, plus `Cache-Control: no-store` set by the proxy. It is an allowlist, so nothing on the response names Fingerly, whatever the API adds in future. |
 | Laravel and Symfony | The relayed `Cache-Control: no-store` arrives as `no-store, private`, because `ResponseHeaderBag` appends a visibility directive to any `Cache-Control` without one. That is a narrowing rather than a weakening, so it is left alone. |
 
@@ -969,7 +1007,8 @@ consumption, decoding into `EventVerification.php` and `EventConsumption.php`
 and throwing `EventAlreadyConsumedException.php`, and `DeviceCheck.php`
 the DeviceCheck reads and writes, decoding into `DeviceCheckBits.php` and
 `DeviceCheckWrite.php`;
-`Event.php`, `EventPage.php`, `EventTrigger.php`, `AiAgent.php`,
+`Event.php`, `EventPage.php`, `EventTrigger.php`, `Checks.php`, `Check.php`,
+`VisitorTimes.php`, `Velocity.php`, `VelocityWindow.php`, `AiAgent.php`,
 `AiVerification.php` and `WebhookEvent.php` are what they decode into, and `Signal.php`,
 `SuspectLevel.php` and the other constant classes name the closed string sets
 their fields hold. `Json.php` reads those
