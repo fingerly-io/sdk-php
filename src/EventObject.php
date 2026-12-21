@@ -80,10 +80,6 @@ final class EventObject
     /**
      * Builds an event object from one decoded member.
      *
-     * With `$lenient`, for {@see Events::verify()}, an unreadable
-     * `occurred_at` reads as the Unix epoch, so the event still comes back
-     * with the reason that rejects it.
-     *
      * @param array<string, mixed> $body
      * @param string               $at   where the object sits in the response, such as `event` or `data`
      *
@@ -91,21 +87,12 @@ final class EventObject
      *
      * @internal
      */
-    public static function fromArray(array $body, string $at = '', bool $lenient = false): self
+    public static function fromArray(array $body, string $at = ''): self
     {
-        try {
-            $occurredAt = Json::requiredTime($body, 'occurred_at', $at);
-        } catch (ApiException $e) {
-            if (!$lenient) {
-                throw $e;
-            }
-            $occurredAt = new \DateTimeImmutable('@0');
-        }
-
         return new self(
             requestId: Json::requiredString($body, 'request_id', $at),
             projectId: Json::requiredString($body, 'project_id', $at),
-            occurredAt: $occurredAt,
+            occurredAt: Json::requiredTime($body, 'occurred_at', $at),
             environment: Json::requiredString($body, 'environment', $at),
             origin: Json::requiredNullableString($body, 'origin', $at),
             tag: Json::requiredNullableString($body, 'tag', $at),

@@ -95,8 +95,8 @@ final class Events
      * reason the result carries:
      *
      * 1. `not_found`: no such event.
-     * 2. `too_old`: it happened more than `max_age_seconds` ago, or its time
-     *    cannot be read. A time in the future passes.
+     * 2. `too_old`: it happened more than `max_age_seconds` ago. A time in the
+     *    future passes.
      * 3. `tag_mismatch`: `tag` was given and the event's tag (`''` when it has
      *    none) is not exactly it.
      * 4. `unidentifiable`: its visitor is not identifiable.
@@ -115,7 +115,9 @@ final class Events
      *
      * @throws ApiException           unchanged for anything but `event_not_found` and
      *                                `event_already_consumed`, including `404 event_pending`
-     *                                ({@see ApiException::isPending()}), which is not a verdict
+     *                                ({@see ApiException::isPending()}), which is not a verdict,
+     *                                and `invalid_response` for an event this SDK cannot read,
+     *                                such as one without a valid `occurred_at`
      * @throws ConfigurationException if an option is not usable, or the request id is empty, `.` or `..`
      * @throws TimeoutException
      * @throws ConnectionException
@@ -146,10 +148,9 @@ final class Events
 
             throw $e;
         }
-        $event = EventRead::fromArray($body, true)->event;
+        $event = EventRead::fromArray($body)->event;
 
-        $occurredAt = self::parseRfc3339($event->raw['occurred_at'] ?? null);
-        if (null === $occurredAt || microtime(true) - $occurredAt > $maxAge) {
+        if (microtime(true) - (float) $event->occurredAt->format('U.u') > $maxAge) {
             return new EventVerification(false, EventVerification::REASON_TOO_OLD, $event);
         }
         if (null !== $tag && $tag !== ($event->tag ?? '')) {
@@ -324,34 +325,6 @@ final class Events
         }
 
         return new EventAlreadyConsumedException($consumedAt, $details, $error->getRequestId(), $error->getRetryAfter());
-    }
-
-    /**
-     * Reads an RFC 3339 time as seconds since the epoch, or null when it is
-     * missing or not one. Stricter than `DateTimeImmutable`, which also takes
-     * words such as `tomorrow` and rolls an impossible date over.
-     */
-    private static function parseRfc3339(mixed $value): ?float
-    {
-        if (!is_string($value) || 1 !== preg_match(self::RFC3339, $value, $m)) {
-            return null;
-        }
-        if (!checkdate((int) $m[2], (int) $m[3], (int) $m[1]) || (int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59) {
-            return null;
-        }
-        $fraction = '' === $m[7] ? '' : '.'.substr($m[7], 1, 6);
-        $zone = 'Z' === strtoupper($m[8]) ? '+00:00' : $m[8];
-        if ('Z' !== strtoupper($m[8]) && ((int) substr($zone, 1, 2) > 23 || (int) substr($zone, 4, 2) > 59)) {
-            return null;
-        }
-
-        try {
-            $at = new \DateTimeImmutable(sprintf('%s-%s-%sT%s:%s:%s%s%s', $m[1], $m[2], $m[3], $m[4], $m[5], $m[6], $fraction, $zone));
-        } catch (\Exception) {
-            return null;
-        }
-
-        return (float) $at->format('U.u');
     }
 
     /**

@@ -38,10 +38,10 @@ final class EventRead
      *
      * @internal
      */
-    public static function fromArray(array $body, bool $lenient = false): self
+    public static function fromArray(array $body): self
     {
         return new self(
-            event: EventObject::fromArray(Json::requiredObject($body, 'event'), 'event', $lenient),
+            event: EventObject::fromArray(Json::requiredObject($body, 'event'), 'event'),
             hasDocument: Json::requiredBool($body, 'has_document'),
             consumedAt: Json::requiredNullableTime($body, 'consumed_at'),
             document: Json::requiredNullableObject($body, 'document'),

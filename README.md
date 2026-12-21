@@ -384,8 +384,8 @@ stopping at the first that fails. `$result->reason` names it, as one of the
 
 1. `not_found`: there is no such event. `$result->event`, the `EventObject`,
    is null only here.
-2. `too_old`: it happened more than `max_age_seconds` ago (300 by default), or
-   its time cannot be read.
+2. `too_old`: it happened more than `max_age_seconds` ago (300 by default).
+   A time in the future passes.
 3. `tag_mismatch`: you passed `tag` and the event's tag is not exactly it. An
    untagged event never matches.
 4. `unidentifiable`: `$event->visitor->identifiable` is false.

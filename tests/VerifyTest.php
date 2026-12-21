@@ -228,14 +228,6 @@ final class VerifyTest extends TestCase
 
         yield 'too old for max_age_seconds' => [['occurred_at' => self::ago(90)], ['max_age_seconds' => 60], EventVerification::REASON_TOO_OLD];
 
-        yield 'unparseable time' => [['occurred_at' => 'yesterday'], [], EventVerification::REASON_TOO_OLD];
-
-        yield 'impossible date' => [['occurred_at' => '2026-02-30T10:00:00Z'], [], EventVerification::REASON_TOO_OLD];
-
-        yield 'missing time' => [['occurred_at' => self::UNSET], [], EventVerification::REASON_TOO_OLD];
-
-        yield 'null time' => [['occurred_at' => null], [], EventVerification::REASON_TOO_OLD];
-
         yield 'tag mismatch' => [['tag' => 'login'], ['tag' => 'checkout'], EventVerification::REASON_TAG_MISMATCH];
 
         yield 'untagged event' => [[], ['tag' => 'checkout'], EventVerification::REASON_TAG_MISMATCH];
@@ -259,6 +251,50 @@ final class VerifyTest extends TestCase
         ];
 
         yield 'visitor beats score' => [['visitor' => self::UNIDENTIFIABLE, 'risk' => null], [], EventVerification::REASON_UNIDENTIFIABLE];
+    }
+
+    /**
+     * `occurred_at` is required like every key of the event object, so an
+     * event without a valid one is a response this SDK cannot read, not a
+     * verdict.
+     *
+     * @dataProvider unreadableTimes
+     */
+    public function testVerifyRaisesAnUnreadableTime(mixed $occurredAt): void
+    {
+        $this->server = TestServer::start([
+            ['status' => 200, 'body' => self::event(['occurred_at' => $occurredAt])],
+            ['status' => 200, 'body' => self::CONSUMED],
+        ]);
+
+        try {
+            $this->client()->events->verify('req_1');
+            self::fail('an unreadable time was accepted');
+        } catch (ApiException $e) {
+            self::assertSame('invalid_response', $e->getErrorCode());
+            self::assertSame(['field' => 'event.occurred_at'], $e->getDetails());
+        }
+        self::assertSame(0, $this->consumeCount());
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function unreadableTimes(): iterable
+    {
+        yield 'missing' => [self::UNSET];
+
+        yield 'null' => [null];
+
+        yield 'a word' => ['yesterday'];
+
+        yield 'an impossible date' => ['2026-02-30T10:00:00Z'];
+
+        yield 'an impossible hour' => ['2026-02-10T24:00:00Z'];
+
+        yield 'no offset' => ['2026-02-10T10:00:00'];
+
+        yield 'a number' => [1789646400];
     }
 
     public function testVerifyDefaultMaxAgeAcceptsARecentEvent(): void

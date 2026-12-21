@@ -271,7 +271,12 @@ final class Json
         if (null === $value) {
             return null;
         }
-        if (1 !== preg_match('/\A\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})\z/', $value)) {
+        // Stricter than DateTimeImmutable, which also takes words such as
+        // `tomorrow` and rolls an impossible date or time over.
+        if (1 !== preg_match('/\A(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))\z/', $value, $m)
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+            || (int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59
+            || (int) ($m[8] ?? 0) > 23 || (int) ($m[9] ?? 0) > 59) {
             throw self::invalid($field, $at);
         }
 
