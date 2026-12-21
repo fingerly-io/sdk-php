@@ -890,8 +890,12 @@ final class ProxyTest extends TestCase
         self::assertStringNotContainsString('signature', $pre->headers['access-control-allow-headers'] ?? '');
         self::assertStringContainsString('retry-after', $pre->headers['access-control-expose-headers'] ?? '');
 
-        $forbidden = $proxy->handle(new ProxyRequest('OPTIONS', self::PATH, ['origin' => 'https://evil.example.com']));
-        self::assertSame(403, $forbidden->status);
+        foreach ([['origin' => 'https://evil.example.com'], []] as $headers) {
+            $refused = $proxy->handle(new ProxyRequest('OPTIONS', self::PATH, $headers));
+            self::assertSame(405, $refused->status);
+            self::assertSame('POST, OPTIONS', $refused->headers['allow'] ?? null);
+            self::assertArrayNotHasKey('access-control-allow-origin', $refused->headers);
+        }
 
         $post = $proxy->handle($this->identify(self::PATH, ['origin' => 'https://app.example.com']));
         self::assertSame(200, $post->status);

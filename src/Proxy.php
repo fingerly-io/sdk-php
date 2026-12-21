@@ -275,11 +275,7 @@ final class Proxy
         $corsOrigin = ('' !== $origin && in_array($origin, $this->allowedOrigins, true)) ? $origin : null;
         $cors = self::corsHeaders($corsOrigin);
 
-        if ([] !== $this->allowedOrigins && 'OPTIONS' === $method) {
-            if ('' !== $origin && null === $corsOrigin) {
-                return self::refuse(403, 'Forbidden');
-            }
-
+        if (null !== $corsOrigin && 'OPTIONS' === $method) {
             return new ProxyResponse(
                 204,
                 ['cache-control' => 'no-store', 'allow' => 'POST, OPTIONS'] + $cors,

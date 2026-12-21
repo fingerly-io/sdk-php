@@ -22,6 +22,8 @@ The API is stable from this release, and the SDK follows semantic versioning.
 - New `Anonymity` (with `NONE` for an ordinary address) and `StateReason`
   constants. The instrumentation group and signal are
   `Signal::INSTRUMENTATION_DETECTED` and `Signal::INSTRUMENTATION`.
+- With allowed origins set, the proxy answers a preflight from any other
+  origin, and an `OPTIONS` without an `Origin`, with `405`.
 
 ## 0.9.0
 
