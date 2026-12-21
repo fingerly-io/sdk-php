@@ -39,7 +39,7 @@ and scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   composer require fingerly/fingerly-php:^0.9.0
+   composer require fingerly/fingerly-php:^1.0.0
    ```
 
 3. **Read an event.**
@@ -47,8 +47,15 @@ and scores how suspicious it is.
    ```php
    $fingerly = new \Fingerly\Client(getenv('FINGERLY_SECRET_KEY'));
 
-   $event = $fingerly->events->get($requestId);
+   $event = $fingerly->events->get($requestId)->event;
+   if ($event->visitor->identifiable && \Fingerly\SuspectLevel::HIGH === $event->risk?->level) {
+       // Step up: $event->risk->score is the weighted sum of what counted.
+   }
+
    $page = $fingerly->events->list(['level' => \Fingerly\SuspectLevel::HIGH, 'limit' => 50]);
+   foreach ($page->rows as $row) {
+       // Each row is an event object, as above.
+   }
    ```
 
 4. **Verify a webhook.**
@@ -142,21 +149,57 @@ option this build does not know is refused rather than ignored, because a
 silently dropped `timeout` or `endpoint` is exactly the kind of thing nobody
 notices until it matters.
 
+### The event object
+
+`get()` answers an `EventRead`: the event object in `$read->event`, and beside
+it `hasDocument`, `consumedAt` and `document`. `list()` answers an `EventList`
+whose `rows` are event objects, with `page` and `pageSize`. The
+`identification.completed` and `visitor.suspect` webhooks carry the same
+object (see [Verify webhooks](#verify-webhooks)).
+
+An `EventObject` groups what is known about one identification:
+
+| Property | Type | Holds |
+| --- | --- | --- |
+| `requestId`, `projectId` | `string` | the identification, and the project of the key that sent it |
+| `occurredAt` | `DateTimeImmutable` | when it happened, in UTC |
+| `environment` | `string` | the key's environment, an `Environment` |
+| `origin`, `tag` | `?string` | the page origin a browser sent, and your own reference; null when not sent |
+| `state`, `stateReason` | `string`, `?string` | `EventState::ENRICHED`, or `UNAVAILABLE` with a `StateReason` |
+| `page` | `?EventPage` | `host` and `path` of the page the report came from |
+| `visitor` | `EventVisitor` | `id` (null when `identifiable` is false), `kind`, `identifiable`, `isNew`, `confidence` (0 to 100), `firstSeenAt`, `lastSeenAt` and `ai` |
+| `risk` | `?EventRisk` | `score`, `level` and the `threshold` the level was set against; null when the event was not scored |
+| `signals` | `?EventSignals` | one `EventSignalGroup` per signal group; null when the event was not scored |
+| `device` | `EventDevice` | `platform`, `kind`, `os` and `agent` (`name`, `version`) |
+| `sdk` | `EventSdk` | the SDK's `platform` and `version`, and the `keyId` it sent with |
+| `network` | `?EventNetwork` | `ipNetwork`, `asn` (`number`, `name`), `location` (`countryCode`, `countryName`) and `anonymity`; null when the address was unusable |
+| `velocity` | `?EventVelocity` | `minutes5`, `hours1` and `hours24`, each with `events`, `ipEvents`, `distinctNetworks` and `distinctCountries` |
+
+Every key is always in the API's answer, and a key with no value is `null`,
+so each property is typed exactly: only a `?` property can be null. A body
+missing a key, or holding a value of the wrong type, throws `ApiException`
+(`invalid_response`) whose details name the full path of the field, such as
+`event.visitor.is_new`, and never its value. `$event->raw`, `$read->raw` and
+`$page->raw` keep the body exactly as it arrived, so a key the API adds later
+is reachable without an upgrade.
+
 ### Unscored events
 
-`$event->suspectScore` is `null` when the request was not scored. Never read
-null as zero: a visitor about whom nothing fired scores 0, while a submission
-that was never enriched has no score at all. `$event->isScored()` states the
-distinction at the call site.
+`$event->risk` is `null` when the event was not scored. Never read null as
+zero: a visitor about whom nothing counted scores 0, while an event that was
+never scored has no score at all. `$event->isScored()` states the distinction
+at the call site.
 
 ```php
 if (!$event->isScored()) {
     // Unscored. Decide on something else; do not treat it as clean.
 }
+$score = $event->risk?->score;
 ```
 
-`$event->raw` and `$page->raw` keep the response body exactly as it arrived, so
-a field the API adds later is reachable without an upgrade.
+When a submission is unidentifiable (insufficient entropy, a genuine embedded
+WebView, or an unmatched high-risk Web payload), `$event->visitor->identifiable`
+is false and `$event->visitor->id` is `null`.
 
 ### Read an event you just identified
 
@@ -166,14 +209,14 @@ true and whose `getRetryAfter()` says when to read again:
 
 ```php
 try {
-    $event = $fingerly->events->get($requestId);
+    $read = $fingerly->events->get($requestId);
 } catch (\Fingerly\ApiException $e) {
     if (!$e->isPending()) {
         throw $e;
     }
     // Not recorded yet, so nothing is decided: read again after
     // $e->getRetryAfter() seconds (2 when null), or verify asynchronously.
-    $event = null;
+    $read = null;
 }
 ```
 
@@ -181,18 +224,16 @@ Retry a pending read a bounded number of times, for example from a queued job.
 `isEventNotFound()` means a request id that was never issued, or one past
 retention, and is never pending.
 
-The archived `document` arrives moments after the event itself, so check
-`hasDocument` rather than assuming it is there, and read `$event->document`
-(`?array`, holding allow-listed `risk`, `attestation`, `ip_network` and
-`velocity` fields without raw signals, user agent or address). When a submission
-is unidentifiable (`identifiable == false`, such as insufficient entropy, a
-genuine embedded WebView, or an unmatched high-risk Web payload),
-`$event->visitorId` is `''`; there are no `deferred_token`, `deferred_signals`
-or `supplements` fields in `v: 3`.
+The archived document arrives moments after the event itself, so check
+`$read->hasDocument` rather than assuming it is there, and read
+`$read->document` (`?array`, holding allow-listed `risk`, `attestation`,
+`ip_network` and `velocity` fields without raw signals, user agent or
+address). `$read->consumedAt` says when the event was first consumed, and is
+`null` until it is.
 
 Compare fields against the named constants rather than raw strings. Each is a
 `final class` of `public const` wire strings, so
-`\Fingerly\SuspectLevel::HIGH === $event->suspectLevel` is an ordinary string
+`\Fingerly\SuspectLevel::HIGH === $event->risk?->level` is an ordinary string
 comparison, and every field stays a `string`: a value the server adds later
 arrives unchanged, and is only missing from the class's `ALL` list. They are
 deliberately not backed enums: an enum case is an object, so comparing it with
@@ -201,66 +242,62 @@ release has not heard of.
 
 | Class | Field | Values |
 | --- | --- | --- |
-| `Signal` | `EventTrigger::$signal` (signals), `EventTrigger::$group` and the keys of `Event::$checks` (groups) | every signal and signal group, such as `VPN`, `VPN_PUBLIC` and `FINGERPRINT_SUPPRESSED` |
-| `SuspectLevel` | `Event::$suspectLevel`, webhook `$data['level']` | `LOW`, `MEDIUM`, `HIGH` |
-| `Confidence` | `EventTrigger::$confidence`, `Check::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
-| `CheckResult` | `Check::$result` | `FOUND`, `NOT_FOUND`, `NOT_CHECKED` |
-| `CheckReason` | `Check::$reason`, which the API can add to, so keep a default branch | `NO_HISTORY`, `LEARNING`, `NOT_IN_REPORT`, `NOT_SUPPORTED` |
-| `EventState` | `Event::$state` | `ENRICHED`, `UNAVAILABLE`, and `PENDING`, which a read throws as `isPending()` |
-| `Environment` | `Event::$environment` | `PRODUCTION`, `STAGING`, `DEVELOPMENT` |
-| `Platform` | `Event::$platform` | `WEB`, `ANDROID`, `IOS` |
-| `AnonymityNetwork` | `Event::$anonymityNetwork` | `TOR`, `RELAY`, `VPN`, `PROXY`, `HOSTING` |
-| `SdkPlatform` | `Event::$sdkPlatform` | `WEB`, `IOS`, `ANDROID`, `REACT_NATIVE_IOS`, `REACT_NATIVE_ANDROID`, `FLUTTER_IOS`, `FLUTTER_ANDROID`, `LYNX_IOS`, `LYNX_ANDROID` |
-| `Browser` | `Event::$agent`, which names apps, crawlers, AI agents and tools too, so keep a default branch | `BRAVE`, `CHROME`, `DUCKDUCKGO`, `EDGE`, `FIREFOX`, `OPERA`, `SAFARI`, `SAMSUNG_INTERNET`, `TOR_BROWSER`, `VIVALDI`, `YANDEX_BROWSER` |
-| `OperatingSystem` | `Event::$os` | `ANDROID`, `CHROMEOS`, `IOS`, `LINUX`, `MACOS`, `WINDOWS` |
-| `DeviceKind` | `Event::$deviceKind` | `DESKTOP`, `MOBILE`, `TABLET`, `SERVER` |
-| `VisitorKind` | `Event::$visitorKind`, the `kind` filter, `AgentSighting::$visitorKind` | `HUMAN`, `AI_BOT`, `AUTOMATION`, `SEARCH_CRAWLER`, and `UNKNOWN` (only in an agent sightings answer: a request the server could not use) |
-| `AiAgentId` | `AiAgent::$id`, the `ai_agent` filter | `GPTBOT`, `OAI_SEARCHBOT`, `CHATGPT_USER`, `CHATGPT_AGENT`, `CLAUDE_AGENT`, `CLAUDE_USER`, `CLAUDE_SEARCHBOT`, `CLAUDEBOT`, `CLAUDE_WEB`, `ANTHROPIC_AI`, `GOOGLE_AGENT`, `GOOGLE_NOTEBOOKLM`, `GEMINI_DEEP_RESEARCH`, `GOOGLE_CLOUDVERTEXBOT`, `PERPLEXITY_USER`, `PERPLEXITYBOT`, `META_EXTERNALFETCHER`, `META_EXTERNALAGENT`, `META_WEBINDEXER`, `AMZN_USER`, `AMZN_SEARCHBOT`, `AMAZONBOT`, `MISTRALAI_USER`, `DUCKASSISTBOT`, `BYTESPIDER`, `CCBOT`, `YOUBOT`, `DIFFBOT`, `COHERE_AI`, `TIMPIBOT`, `OMGILI`, `IMAGESIFTBOT`, `AI2BOT`, `BROWSERBASE`, `ANCHOR_BROWSER` |
-| `AiProvider` | `AiAgent::$provider`, the `ai_provider` filter | `OPENAI`, `ANTHROPIC`, `GOOGLE`, `PERPLEXITY`, `META`, `AMAZON`, `MISTRAL_AI`, `DUCKDUCKGO`, `BYTEDANCE`, `COMMON_CRAWL`, `YOU_COM`, `DIFFBOT`, `COHERE`, `TIMPI`, `WEBZ_IO`, `IMAGESIFT`, `ALLEN_INSTITUTE_FOR_AI`, `BROWSERBASE`, `ANCHOR_BROWSER` |
-| `AiPurpose` | `AiAgent::$purpose`, the `ai_purpose` filter | `TRAINING`, `SEARCH`, `USER_FETCH`, `AGENT` |
-| `AiRuntime` | `AiAgent::$runtime` | `PROVIDER_CLOUD`, `HOSTED_BROWSER`, `USER_DEVICE` |
+| `Signal` | `EventFiredSignal::$signal` (signals) and the keys of `EventObject::$signals` (groups) | every signal and signal group, such as `VPN`, `VPN_PUBLIC`, `INSTRUMENTATION_DETECTED` and `FINGERPRINT_SUPPRESSED` |
+| `SuspectLevel` | `EventRisk::$level` | `LOW`, `MEDIUM`, `HIGH` |
+| `Confidence` | `EventFiredSignal::$confidence`, `EventSignalGroup::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
+| `CheckResult` | `EventSignalGroup::$result` | `FOUND`, `NOT_FOUND`, `NOT_CHECKED` |
+| `CheckReason` | `EventSignalGroup::$reason`, which the API can add to, so keep a default branch | `NO_HISTORY`, `LEARNING`, `NOT_IN_REPORT`, `NOT_SUPPORTED` |
+| `EventState` | `EventObject::$state` | `ENRICHED`, `UNAVAILABLE`, and `PENDING`, which a read throws as `isPending()` |
+| `StateReason` | `EventObject::$stateReason`, which the API can add to, so keep a default branch | `NO_IP_DATABASE`, `CLIENT_ADDRESS_UNUSABLE`, `IP_DATABASE_NOT_LOADED`, `IP_DATABASE_RECORD_UNREADABLE`, `NO_ENRICHER_CONFIGURED`, `UNKNOWN` |
+| `Environment` | `EventObject::$environment` | `PRODUCTION`, `STAGING`, `DEVELOPMENT` |
+| `Platform` | `EventDevice::$platform` | `WEB`, `ANDROID`, `IOS` |
+| `Anonymity` | `EventNetwork::$anonymity` | `TOR`, `RELAY`, `VPN`, `PROXY`, `HOSTING`, and `NONE` for an ordinary address |
+| `SdkPlatform` | `EventSdk::$platform` | `WEB`, `IOS`, `ANDROID`, `REACT_NATIVE_IOS`, `REACT_NATIVE_ANDROID`, `FLUTTER_IOS`, `FLUTTER_ANDROID`, `LYNX_IOS`, `LYNX_ANDROID` |
+| `Browser` | `EventDeviceAgent::$name`, which names apps, crawlers, AI agents and tools too, so keep a default branch | `BRAVE`, `CHROME`, `DUCKDUCKGO`, `EDGE`, `FIREFOX`, `OPERA`, `SAFARI`, `SAMSUNG_INTERNET`, `TOR_BROWSER`, `VIVALDI`, `YANDEX_BROWSER` |
+| `OperatingSystem` | `EventDevice::$os` | `ANDROID`, `CHROMEOS`, `IOS`, `LINUX`, `MACOS`, `WINDOWS` |
+| `DeviceKind` | `EventDevice::$kind` | `DESKTOP`, `MOBILE`, `TABLET`, `SERVER` |
+| `VisitorKind` | `EventVisitor::$kind`, the `kind` filter, `AgentSighting::$visitorKind` | `HUMAN`, `AI_BOT`, `AUTOMATION`, `SEARCH_CRAWLER`, and `UNKNOWN` (only in an agent sightings answer: a request the server could not use) |
+| `AiAgentId` | `EventAi::$id`, `AiAgent::$id`, the `ai_agent` filter | `GPTBOT`, `OAI_SEARCHBOT`, `CHATGPT_USER`, `CHATGPT_AGENT`, `CLAUDE_AGENT`, `CLAUDE_USER`, `CLAUDE_SEARCHBOT`, `CLAUDEBOT`, `CLAUDE_WEB`, `ANTHROPIC_AI`, `GOOGLE_AGENT`, `GOOGLE_NOTEBOOKLM`, `GEMINI_DEEP_RESEARCH`, `GOOGLE_CLOUDVERTEXBOT`, `PERPLEXITY_USER`, `PERPLEXITYBOT`, `META_EXTERNALFETCHER`, `META_EXTERNALAGENT`, `META_WEBINDEXER`, `AMZN_USER`, `AMZN_SEARCHBOT`, `AMAZONBOT`, `MISTRALAI_USER`, `DUCKASSISTBOT`, `BYTESPIDER`, `CCBOT`, `YOUBOT`, `DIFFBOT`, `COHERE_AI`, `TIMPIBOT`, `OMGILI`, `IMAGESIFTBOT`, `AI2BOT`, `BROWSERBASE`, `ANCHOR_BROWSER` |
+| `AiProvider` | `EventAi::$provider`, `AiAgent::$provider`, the `ai_provider` filter | `OPENAI`, `ANTHROPIC`, `GOOGLE`, `PERPLEXITY`, `META`, `AMAZON`, `MISTRAL_AI`, `DUCKDUCKGO`, `BYTEDANCE`, `COMMON_CRAWL`, `YOU_COM`, `DIFFBOT`, `COHERE`, `TIMPI`, `WEBZ_IO`, `IMAGESIFT`, `ALLEN_INSTITUTE_FOR_AI`, `BROWSERBASE`, `ANCHOR_BROWSER` |
+| `AiPurpose` | `EventAi::$purpose`, `AiAgent::$purpose`, the `ai_purpose` filter | `TRAINING`, `SEARCH`, `USER_FETCH`, `AGENT` |
+| `AiRuntime` | `EventAi::$runtime`, `AiAgent::$runtime` | `PROVIDER_CLOUD`, `HOSTED_BROWSER`, `USER_DEVICE` |
 | `AiVerificationMethod` | `AiVerification::$method` | `SIGNATURE`, `IP_LIST`, `REVERSE_DNS`, `NONE` |
 | `AiVerificationResult` | `AiVerification::$result` | `PASS`, `FAIL`, `NOT_ATTEMPTED` |
-| `AttestationState` | `$event->document['attestation']['state']` | `ATTESTED`, `NOT_ATTESTED`, `FAILED` |
-| `AttestationStatus` | `$event->document['attestation']['status']` | `VERIFIED`, `INDETERMINATE`, `INVALID`, `ABSENT`, `UNCONFIGURED` |
-| `AttestSkippedReason` | `$event->document['attestation']['attest_skipped']` | `NOT_OFFERED`, `UNSUPPORTED`, `CHALLENGE_UNAVAILABLE`, `KEY_ERROR`, `TIMEOUT`, `BACKOFF`, `INSTALL_UNAVAILABLE` |
-| `RefusalReason` | webhook `$data['reason']` of `identification.refused` | `EXPIRED_KEY`, `REVOKED_KEY`, `ORIGIN_NOT_ALLOWED`, `SECRET_KEY_IN_APP`, `APP_NOT_CONFIGURED`, `APP_NOT_ALLOWED`, `ORGANIZATION_SUSPENDED`, `BILLING_BLOCKED`, `NO_CREDIT`, `RATE_LIMITED` |
-| `RateLimitScope` | `ApiException::getRateLimitScope()`, and webhook `$data['scope']` of `identification.refused` | `KEY`, `ORGANIZATION`, `ORGANIZATION_NONPRODUCTION`, `ORGANIZATION_RESERVE`, `PROJECT_SHARE`, `ADDRESS`, `DAILY` |
+| `AttestationState` | `$read->document['attestation']['state']` | `ATTESTED`, `NOT_ATTESTED`, `FAILED` |
+| `AttestationStatus` | `$read->document['attestation']['status']` | `VERIFIED`, `INDETERMINATE`, `INVALID`, `ABSENT`, `UNCONFIGURED` |
+| `AttestSkippedReason` | `$read->document['attestation']['attest_skipped']` | `NOT_OFFERED`, `UNSUPPORTED`, `CHALLENGE_UNAVAILABLE`, `KEY_ERROR`, `TIMEOUT`, `BACKOFF`, `INSTALL_UNAVAILABLE` |
+| `RefusalReason` | `Refusal::$reason`, the data of `identification.refused` | `EXPIRED_KEY`, `REVOKED_KEY`, `ORIGIN_NOT_ALLOWED`, `SECRET_KEY_IN_APP`, `APP_NOT_CONFIGURED`, `APP_NOT_ALLOWED`, `ORGANIZATION_SUSPENDED`, `BILLING_BLOCKED`, `NO_CREDIT`, `RATE_LIMITED` |
+| `RateLimitScope` | `ApiException::getRateLimitScope()`, `Refusal::$scope` | `KEY`, `ORGANIZATION`, `ORGANIZATION_NONPRODUCTION`, `ORGANIZATION_RESERVE`, `PROJECT_SHARE`, `ADDRESS`, `DAILY` |
 | `BillingStatus` | webhook `$data['previous_status']` and `$data['current_status']` of `billing.status_changed` | `FREE`, `ACTIVE`, `PAST_DUE`, `BLOCKED` |
-| `RiskSource` | `$event->document['risk']['source']` | `KEY`, `ORGANIZATION`, `DEFAULT` |
+| `RiskSource` | `$read->document['risk']['source']` | `KEY`, `ORGANIZATION`, `DEFAULT` |
 | `VerifyReason` | `EventVerification::$reason` | `OK` (`''`) and the failures in [Verify a backend action](#verify-a-backend-action) |
 | `WebhookEventType` | `WebhookEvent::$type` | see [Verify webhooks](#verify-webhooks) |
 | `WebhookEnvironment` | `WebhookEvent::$environment` | `LIVE`, `TEST` |
 
 All live in the `Fingerly` namespace. A constant's name is its value
-upper-cased, with `.`, `-` and spaces as `_` (`VerifyReason::OK` is `''`). Each
-trigger carries the raw signal in `$signal` (`Signal::VPN_PUBLIC`) and the group
-it was scored under in `$group` (`Signal::VPN`), so a check for a whole group
-reads `$group`. The `SIGNAL_*` constants on
-`EventTrigger`, its `V3_SIGNALS` list and the `REASON_*` constants on
-`EventVerification` are the same strings.
+upper-cased, with `.`, `-` and spaces as `_` (`VerifyReason::OK` is `''`). The
+`REASON_*` constants on `EventVerification` are the same strings as
+`VerifyReason`'s.
 
-`Event::$projectId` names the Fingerly project the event belongs to, as a UUID
-string. It is `null` when the server is older than projects.
-
-`Event::$ai` is set only when `Event::$visitorKind` is `VisitorKind::AI_BOT`,
-and `null` otherwise: an `AiAgent` with the agent's `id`, `name`, `provider`,
-`providerName`, `purpose`, `runtime`, `declared` and `verification` (`method`,
-`result`). Code compares `id` with `AiAgentId` (such as `chatgpt-agent`) and
-`provider` with `AiProvider` (such as `openai`); `name` and `providerName` are
-display text (`ChatGPT agent`, `OpenAI`) and are never compared. `id` and
-`provider` are set exactly when `declared` is true, so both are `?string`.
+`$event->visitor->ai` is set only when `$event->visitor->kind` is
+`VisitorKind::AI_BOT`, and `null` otherwise: an `EventAi` with the agent's
+`id`, `name`, `provider`, `providerName`, `purpose`, `runtime`, `declared` and
+`verification` (`method`, `result`). Code compares `id` with `AiAgentId` (such
+as `chatgpt-agent`) and `provider` with `AiProvider` (such as `openai`); `name`
+and `providerName` are display text (`ChatGPT agent`, `OpenAI`) and are never
+compared. `id` and `provider` are `null` when `declared` is false.
 `verification->result` is `AiVerificationResult::PASS` (confirmed to come from
 the operator it names), `AiVerificationResult::FAIL` (the name is borrowed: the
 request did not come from that operator) or
 `AiVerificationResult::NOT_ATTEMPTED` with method `AiVerificationMethod::NONE`
 (it could not be confirmed; the name is only the client's claim).
 `verification->method` names which check confirmed it, such as
-`AiVerificationMethod::SIGNATURE` or `AiVerificationMethod::IP_LIST`. Only clients that run the Fingerly
-SDK produce events, so crawlers that do not run JavaScript never appear. `events->list()`
-filters on `kind`, `ai_agent` (an `AiAgentId`), `ai_provider` (an `AiProvider`
-identifier such as `openai`, not the label `OpenAI`) and `ai_purpose`; the
-server refuses a value it does not know.
+`AiVerificationMethod::SIGNATURE` or `AiVerificationMethod::IP_LIST`. Only
+clients that run the Fingerly SDK produce events, so crawlers that do not run
+JavaScript never appear. `events->list()` filters on `kind`, `ai_agent` (an
+`AiAgentId`), `ai_provider` (an `AiProvider` identifier such as `openai`, not
+the label `OpenAI`) and `ai_purpose`; the server refuses a value it does not
+know.
 
 ```php
 $fetches = $fingerly->events->list([
@@ -276,54 +313,64 @@ to let one agent in also checks that the claim was verified:
 use Fingerly\AiAgentId;
 use Fingerly\AiVerificationResult;
 
-if (AiAgentId::CHATGPT_AGENT === $event->ai?->id
-    && AiVerificationResult::PASS === $event->ai->verification->result) {
+$ai = $event->visitor->ai;
+if (AiAgentId::CHATGPT_AGENT === $ai?->id
+    && AiVerificationResult::PASS === $ai->verification->result) {
     // ChatGPT agent, verified.
 }
 ```
 
-### Checks, visitor times and velocity
+### Signals, visitor times and velocity
 
-`Event::$checks` answers, for each signal group, whether it was found on this
-event. It has one property per group, such as `vpn`, `tor` and
-`residentialProxy`, each a `Check` or `null` when the event carries no answer
-for that group, and `$checks` itself is `null` on an unscored event. A `Check`
-has a `result`: `CheckResult::FOUND` (with the strongest `confidence` of the
-group's triggers), `CheckResult::NOT_FOUND` (`partial` is true when only some of
-the group's signals could run) or `CheckResult::NOT_CHECKED` (with a `reason`,
-such as `CheckReason::NOT_SUPPORTED`). Not found is not proof of absence, and
-not checked is not found: compare the result with the constant you mean rather
-than testing it for truth. A group the server adds after this release is kept
-in `$checks->others` under its wire key, and `$checks->get(Signal::VPN)` reads
-any group by key.
+`$event->signals` answers, for each signal group, what it found on this event.
+It has one property per group, such as `vpn`, `tor` and `residentialProxy`,
+each an `EventSignalGroup`, or `null` when the event did not record that group
+(a group added after the event was recorded); `$event->signals` itself is
+`null` on an unscored event. An `EventSignalGroup` has a `result`:
+`CheckResult::FOUND`, with `fired` listing the signals that counted, each an
+`EventFiredSignal` with its `signal`, `weight` and `confidence`, and the
+group's `confidence` the highest of them; `CheckResult::NOT_FOUND`, with
+`partial` true when only some of the group's signals could run; or
+`CheckResult::NOT_CHECKED`, with a `reason` such as
+`CheckReason::NOT_SUPPORTED`. Not found is not proof of absence, and not
+checked is not found: compare the result with the constant you mean rather
+than testing it for truth. The weights of every fired signal add up to
+`$event->risk->score`. A group the server adds after this release is kept in
+`$event->signals->others` under its wire key, `get(Signal::VPN)` reads any
+group by key, and `all()` lists every group the event recorded.
 
 ```php
 use Fingerly\CheckResult;
 
-$vpn = $event->checks?->vpn;
+$vpn = $event->signals?->vpn;
 if (CheckResult::FOUND === $vpn?->result) {
-    // A VPN was found, with $vpn->confidence.
+    // A VPN counted, with $vpn->confidence; $vpn->fired lists the signals and their weights.
 } elseif (CheckResult::NOT_CHECKED === $vpn?->result) {
     // Unknown on this event; $vpn->reason says why. Decide on something else.
 }
 ```
 
-`Event::$visitor` holds when the visitor was first seen (`firstSeenAt`) and
+`$event->network->anonymity` is what the address is (`Anonymity::VPN`, or
+`Anonymity::NONE` for an ordinary address); `signals` is what counted for your
+project. The two can differ: an address classified as a VPN can leave the
+`vpn` group `not_found` when your weighting does not use the signal behind it.
+
+`$event->visitor` holds when the visitor was first seen (`firstSeenAt`) and
 last seen before this event (`lastSeenAt`, `null` for a new visitor), both
-`DateTimeImmutable`. Visitors belong to a project, so a staging visit can be
-the last seen time of a production event. `Event::$velocity` counts recent
-identifications in three trailing windows (`minutes5`, `hours1`, `hours24`):
-`events` for this event's subject (the visitor on the web, the install in an
-app) and `ipEvents` for its address. Their `hours1` and `hours24` are
-bucketed: they cover at least their window and up to five minutes or an hour
-more. Two more windows of the same shape count what the subject came from and
-are exact to the minute: `distinctNetworks` counts distinct networks (an IPv4
-/24 or an IPv6 /40), at most 48, meaning 48 or more, and can rarely be one low;
-`distinctCountries` counts distinct countries, at most 16, meaning 16 or more.
-A visitor on both IPv4 and IPv6, or behind a relay that rotates addresses,
-counts each network it used. Each count includes this event and is scoped to
-the project, environment and platform. `Event::$visitor` and each window are
-`null` when the server could not tell, or is older than these fields.
+`?DateTimeImmutable` in UTC. Visitors belong to a project, so a staging visit
+can be the last seen time of a production event. `$event->velocity` counts
+recent identifications in three trailing windows, `minutes5`, `hours1` and
+`hours24`, each an `EventVelocityWindow`: `events` for this event's subject
+(the visitor on the web, the install in an app) and `ipEvents` for its
+address, whose `hours1` and `hours24` are bucketed: they cover at least their
+window and up to five minutes or an hour more. `distinctNetworks` and
+`distinctCountries` count what the subject came from and are exact to the
+minute: distinct networks (an IPv4 /24 or an IPv6 /40), at most 48, meaning 48
+or more, and can rarely be one low; distinct countries, at most 16, meaning 16
+or more. A visitor on both IPv4 and IPv6, or behind a relay that rotates
+addresses, counts each network it used. Each count includes this event and is
+scoped to the project, environment and platform. A count is `null` when it was
+not counted, never zero, and `$event->velocity` is `null` when nothing was.
 
 ### Verify a backend action
 
@@ -335,13 +382,14 @@ visitor identifiers supplied by the browser.
 stopping at the first that fails. `$result->reason` names it, as one of the
 `\Fingerly\VerifyReason` constants:
 
-1. `not_found`: there is no such event. `$result->event` is null only here.
+1. `not_found`: there is no such event. `$result->event`, the `EventObject`,
+   is null only here.
 2. `too_old`: it happened more than `max_age_seconds` ago (300 by default), or
    its time cannot be read.
 3. `tag_mismatch`: you passed `tag` and the event's tag is not exactly it. An
    untagged event never matches.
-4. `unidentifiable`: the event's `visitorId` is `''`.
-5. `unscored`: the event has no suspect score.
+4. `unidentifiable`: `$event->visitor->identifiable` is false.
+5. `unscored`: the event was not scored, so `$event->risk` is null.
 6. `already_consumed`: another call already consumed the event.
 
 When every other check passes, `verify` consumes the event last, so one event
@@ -349,10 +397,14 @@ backs one decision: a replayed request id answers `already_consumed`. Pass
 `'consume' => false` to check without consuming. Then `$result->ok` is true
 and `$result->reason` is `''`.
 
-`verify` never judges the score, the level or the triggers. Your policy
+`verify` never judges the score, the level or the signals. Your policy
 decides what they mean for the action, after `ok`:
 
 ```php
+use Fingerly\CheckResult;
+use Fingerly\Signal;
+use Fingerly\SuspectLevel;
+
 $result = $fingerly->events->verify($requestId, [
     'tag' => 'checkout',
     'max_age_seconds' => 300,
@@ -361,13 +413,11 @@ $event = $result->event;
 if (!$result->ok || null === $event) {
     return 'refuse'; // $result->reason says why
 }
-if (\Fingerly\SuspectLevel::HIGH === $event->suspectLevel) {
-    return 'review';
+if (CheckResult::FOUND === $event->signals?->get(Signal::ATTESTATION_FAILED)?->result) {
+    return 'refuse';
 }
-foreach ($event->triggers as $trigger) {
-    if (\Fingerly\Signal::ATTESTATION_FAILED === $trigger->group) {
-        return 'refuse';
-    }
+if (SuspectLevel::HIGH === $event->risk?->level) {
+    return 'review';
 }
 ```
 
@@ -420,7 +470,7 @@ A read answers `404` with one of two codes, each with its own predicate:
 
 ```php
 try {
-    $event = $fingerly->events->get($requestId);
+    $event = $fingerly->events->get($requestId)->event;
 } catch (\Fingerly\ApiException $e) {
     if ($e->isPending()) {
         // Not decided yet: read again after $e->getRetryAfter() seconds.
@@ -512,26 +562,39 @@ before decoding them: re-serialising them changes the digest.
 | Deduplication | verification proves authenticity and freshness only; persist processed `WebhookEvent::$id` values as well |
 | Bad payload | `Webhook::parse()` throws `WebhookException`, which names the field at fault and never its value |
 
-`Webhook::parse()` decodes the envelope every delivery shares and leaves `$data`
-an array, so a new event type needs no upgrade. Dispatch on `$event->type` with
-`\Fingerly\WebhookEventType`:
+`Webhook::parse()` decodes the envelope every delivery shares and types
+`$data` by `$type`: `identification.completed` and `visitor.suspect` carry the
+event object, an `EventObject` exactly as the event read answers it, and
+`identification.refused` carries a `Refusal`. Every other type leaves `$data`
+the decoded array, so a new event type needs no upgrade. Dispatch on
+`$delivery->type` with `\Fingerly\WebhookEventType`:
 
 ```php
+use Fingerly\EventObject;
+use Fingerly\Refusal;
+use Fingerly\SuspectLevel;
 use Fingerly\WebhookEventType;
 
-match ($event->type) {
-    WebhookEventType::VISITOR_SUSPECT => ReviewVisitor::dispatch($event->data['request_id']), // high level only
-    WebhookEventType::IDENTIFICATION_COMPLETED,
-    WebhookEventType::IDENTIFICATION_REFUSED => RecordIdentification::dispatch($event->id),
-    WebhookEventType::WEBHOOK_TEST => null, // sent to one endpoint on request; nobody subscribes to it
-    default => null, // BILLING_STATUS_CHANGED, USAGE_DAILY_SETTLED, or a type added later
-};
+$delivery = \Fingerly\Webhook::parse($payload);
+$data = $delivery->data;
+if (WebhookEventType::IDENTIFICATION_COMPLETED === $delivery->type && $data instanceof EventObject) {
+    if (SuspectLevel::HIGH === $data->risk?->level) {
+        ReviewVisitor::dispatch($data->requestId);
+    }
+} elseif (WebhookEventType::IDENTIFICATION_REFUSED === $delivery->type && $data instanceof Refusal) {
+    RecordRefusal::dispatch($data->reason, $data->suppressed);
+}
+// WEBHOOK_TEST is sent to one endpoint on request; BILLING_STATUS_CHANGED,
+// USAGE_DAILY_SETTLED and any type added later leave $data an array.
 ```
 
-The other types are `BILLING_STATUS_CHANGED` (`billing.status_changed`) and
-`USAGE_DAILY_SETTLED` (`usage.daily_settled`). `identification.completed` and
-`visitor.suspect` carry `$data['project_id']`; `identification.refused` carries
-it only when the refused request named a known key.
+`visitor.suspect` is sent for an event whose level is high, with the same
+`$data` as its `identification.completed`, so subscribe to only one of the
+two. The other types are `BILLING_STATUS_CHANGED` (`billing.status_changed`)
+and `USAGE_DAILY_SETTLED` (`usage.daily_settled`). `Refusal::$projectId` is
+`null` when the refused request named no key that exists. A typed payload that
+is not the shape its type promises throws `WebhookException` naming the field,
+such as `data.visitor`.
 
 Webhook verification touches neither the network nor ext-curl, so a receiver
 that does nothing else pulls in nothing else.
@@ -793,7 +856,7 @@ Use the path the dashboard issued. Blockers look for words such as
 | Upstream failures | An upstream that cannot be reached, drops the connection, answers a redirect or a status outside 200 to 599, or answers a success that is not JSON gets `502 Bad gateway`; a redirect is never followed and its `Location` never relayed. |
 | Error answers | `504` and `502` are short `text/plain` answers marked `no-store`, and the proxy never throws, so the framework never renders its own error page in their place. |
 | Forwarded upstream | All incoming `x-fingerly-*`, `cookie` and `authorization` headers are stripped. `x-fingerly-host`, `idempotency-key`, `sec-fetch-*`, `sec-ch-ua-*`, `signature`, `signature-input` and `signature-agent` (each dropped when over 4096 bytes) are forwarded, and one channel header: `x-fingerly-origin` when the request has an `Origin`, otherwise the validated `x-fingerly-sdk-platform`. A request with both is a browser request, as it is when sent to the API directly. |
-| Proxy identity | The proxy reports itself upstream as `php/0.9.0`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `php/1.0.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, plus `Cache-Control: no-store` set by the proxy. It is an allowlist, so nothing on the response names Fingerly, whatever the API adds in future. |
 | Laravel and Symfony | The relayed `Cache-Control: no-store` arrives as `no-store, private`, because `ResponseHeaderBag` appends a visibility directive to any `Cache-Control` without one. That is a narrowing rather than a weakening, so it is left alone. |
 
@@ -1014,9 +1077,9 @@ consumption, decoding into `EventVerification.php` and `EventConsumption.php`
 and throwing `EventAlreadyConsumedException.php`, and `DeviceCheck.php`
 the DeviceCheck reads and writes, decoding into `DeviceCheckBits.php` and
 `DeviceCheckWrite.php`;
-`Event.php`, `EventPage.php`, `EventTrigger.php`, `Checks.php`, `Check.php`,
-`VisitorTimes.php`, `Velocity.php`, `VelocityWindow.php`, `AiAgent.php`,
-`AiVerification.php` and `WebhookEvent.php` are what they decode into, and `Signal.php`,
+`EventRead.php`, `EventList.php`, `EventObject.php` and the `Event*.php`
+classes it holds (one per group of the event object), `Refusal.php` and
+`WebhookEvent.php` are what they decode into, and `Signal.php`,
 `SuspectLevel.php` and the other constant classes name the closed string sets
 their fields hold. `Json.php` reads those
 bodies without trusting their shape. `Webhook.php` verifies signatures and

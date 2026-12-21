@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0
+
+The API is stable from this release, and the SDK follows semantic versioning.
+
+- `Events::get()` answers an `EventRead`: the event object in `$event`, with
+  `hasDocument`, `consumedAt` and `document` beside it. `Events::list()`
+  answers an `EventList` whose `rows` are event objects.
+- `EventObject` groups each identification: `visitor` (`EventVisitor`, with
+  `id`, `identifiable`, `isNew`, `confidence`, the first and last seen times
+  and `ai`), `risk` (`EventRisk`, null when unscored), `signals`
+  (`EventSignals`, one `EventSignalGroup` per signal group with the `fired`
+  signals and their weights), `page`, `device`, `sdk`, `network` and
+  `velocity`. Every key is required and nullable keys read as `null`; a key,
+  group or enum value the API adds later is kept rather than refused.
+- `Webhook::parse()` types `$data`: an `EventObject` for
+  `identification.completed` and `visitor.suspect`, a `Refusal` for
+  `identification.refused`, and the decoded array for any other type.
+- `Events::verify()` answers `unidentifiable` when the visitor is not
+  identifiable and `unscored` when `risk` is null.
+- New `Anonymity` (with `NONE` for an ordinary address) and `StateReason`
+  constants. The instrumentation group and signal are
+  `Signal::INSTRUMENTATION_DETECTED` and `Signal::INSTRUMENTATION`.
+
 ## 0.9.0
 
 - `Event::$checks` answers, for each signal group, whether it was found on
