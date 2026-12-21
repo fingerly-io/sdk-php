@@ -247,7 +247,7 @@ release has not heard of.
 | `Confidence` | `EventFiredSignal::$confidence`, `EventSignalGroup::$confidence` | `LOW`, `MEDIUM`, `HIGH` |
 | `CheckResult` | `EventSignalGroup::$result` | `FOUND`, `NOT_FOUND`, `NOT_CHECKED` |
 | `CheckReason` | `EventSignalGroup::$reason`, which the API can add to, so keep a default branch | `NO_HISTORY`, `LEARNING`, `NOT_IN_REPORT`, `NOT_SUPPORTED` |
-| `EventState` | `EventObject::$state` | `ENRICHED`, `UNAVAILABLE`, and `PENDING`, which a read throws as `isPending()` |
+| `EventState` | `EventObject::$state` | `ENRICHED`, `UNAVAILABLE` |
 | `StateReason` | `EventObject::$stateReason`, which the API can add to, so keep a default branch | `NO_IP_DATABASE`, `CLIENT_ADDRESS_UNUSABLE`, `IP_DATABASE_NOT_LOADED`, `IP_DATABASE_RECORD_UNREADABLE`, `NO_ENRICHER_CONFIGURED`, `UNKNOWN` |
 | `Environment` | `EventObject::$environment` | `PRODUCTION`, `STAGING`, `DEVELOPMENT` |
 | `Platform` | `EventDevice::$platform` | `WEB`, `ANDROID`, `IOS` |

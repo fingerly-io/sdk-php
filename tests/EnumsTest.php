@@ -165,7 +165,7 @@ final class EnumsTest extends TestCase
 
         yield 'WebhookEnvironment' => [WebhookEnvironment::class, ['live', 'test']];
 
-        yield 'EventState' => [EventState::class, ['pending', 'enriched', 'unavailable']];
+        yield 'EventState' => [EventState::class, ['enriched', 'unavailable']];
 
         yield 'Environment' => [Environment::class, ['production', 'staging', 'development']];
 

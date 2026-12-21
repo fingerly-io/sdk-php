@@ -395,7 +395,7 @@ final class ContractTest extends TestCase
 
         self::assertSame(StateReason::ALL, self::values($event['state_reason']));
         self::assertSame(Environment::ALL, self::values($event['environment']));
-        self::assertSame([], array_values(array_diff(self::values($event['state']), EventState::ALL)));
+        self::assertSame(EventState::ALL, self::values($event['state']));
         self::assertSame(SuspectLevel::ALL, self::values(self::schema('EventRisk')['properties']['level']));
         self::assertSame(Anonymity::ALL, self::values(self::schema('EventNetwork')['properties']['anonymity']));
         self::assertSame(Platform::ALL, self::values($device['platform']));
