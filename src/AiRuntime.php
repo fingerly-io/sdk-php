@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Where an AI agent runs: `AiAgent::$runtime`. The API can add values, so
+ * Where an AI agent runs: `EventAi::$runtime` and `AiAgent::$runtime`. The API can add values, so
  * keep a default branch.
  */
 final class AiRuntime

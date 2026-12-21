@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** The environment an event was recorded in: `Event::$environment`. */
+/** The environment an event was recorded in: `EventObject::$environment`. */
 final class Environment
 {
     public const PRODUCTION = 'production';

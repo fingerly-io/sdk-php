@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * What an AI agent's operator says its traffic is for: `AiAgent::$purpose`.
+ * What an AI agent's operator says its traffic is for: `EventAi::$purpose` and `AiAgent::$purpose`.
  * The API can add values, so keep a default branch.
  */
 final class AiPurpose

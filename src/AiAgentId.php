@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Which AI agent an event names: `AiAgent::$id`, and the `ai_agent` filter of
- * `Events::list()`. Compare with these, never with `AiAgent::$name`, which is
+ * Which AI agent an event names: `EventAi::$id` and `AiAgent::$id`, and the `ai_agent` filter of
+ * `Events::list()`. Compare with these, never with the agent's `name`, which is
  * display text. An identifier names a claim, so a decision to let an agent in
- * also checks that `AiAgent::$verification->result` is
+ * also checks that its `verification->result` is
  * {@see AiVerificationResult::PASS}. The API can add values, so keep a default
  * branch.
  */

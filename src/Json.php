@@ -107,4 +107,205 @@ final class Json
             throw new ApiException(200, 'invalid_response', ['field' => $field]);
         }
     }
+
+    // The readers below are for shapes in which every key is always present,
+    // null when it has no value: the event object and what carries it. A
+    // missing key is an invalid response, as is a value of the wrong type. `$at`
+    // is where the object sits in the body, such as `event.visitor`, so the
+    // error names the full path of the field that disagreed.
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing or not a string
+     */
+    public static function requiredString(array $body, string $field, string $at = ''): string
+    {
+        $value = self::member($body, $field, $at);
+        if (!is_string($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing, or neither null nor a string
+     */
+    public static function requiredNullableString(array $body, string $field, string $at = ''): ?string
+    {
+        $value = self::member($body, $field, $at);
+        if (null !== $value && !is_string($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing or not an integer
+     */
+    public static function requiredInt(array $body, string $field, string $at = ''): int
+    {
+        $value = self::member($body, $field, $at);
+        if (!is_int($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing, or neither null nor an integer
+     */
+    public static function requiredNullableInt(array $body, string $field, string $at = ''): ?int
+    {
+        $value = self::member($body, $field, $at);
+        if (null !== $value && !is_int($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing or not a boolean
+     */
+    public static function requiredBool(array $body, string $field, string $at = ''): bool
+    {
+        $value = self::member($body, $field, $at);
+        if (!is_bool($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ApiException if the key is missing or not an object
+     */
+    public static function requiredObject(array $body, string $field, string $at = ''): array
+    {
+        $value = self::requiredNullableObject($body, $field, $at);
+        if (null === $value) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return null|array<string, mixed>
+     *
+     * @throws ApiException if the key is missing, or neither null nor an object
+     */
+    public static function requiredNullableObject(array $body, string $field, string $at = ''): ?array
+    {
+        $value = self::member($body, $field, $at);
+        if (null === $value) {
+            return null;
+        }
+        // An empty object and an empty list decode alike; both read as `{}`.
+        if (!is_array($value) || ([] !== $value && array_is_list($value))) {
+            throw self::invalid($field, $at);
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return list<mixed>
+     *
+     * @throws ApiException if the key is missing or not a list
+     */
+    public static function requiredList(array $body, string $field, string $at = ''): array
+    {
+        $value = self::member($body, $field, $at);
+        if (!is_array($value) || !array_is_list($value)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing or not an RFC 3339 time
+     */
+    public static function requiredTime(array $body, string $field, string $at = ''): \DateTimeImmutable
+    {
+        $value = self::requiredNullableTime($body, $field, $at);
+        if (null === $value) {
+            throw self::invalid($field, $at);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing, or neither null nor an RFC 3339 time
+     */
+    public static function requiredNullableTime(array $body, string $field, string $at = ''): ?\DateTimeImmutable
+    {
+        $value = self::requiredNullableString($body, $field, $at);
+        if (null === $value) {
+            return null;
+        }
+        if (1 !== preg_match('/\A\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})\z/', $value)) {
+            throw self::invalid($field, $at);
+        }
+
+        try {
+            return new \DateTimeImmutable($value);
+        } catch (\Exception) {
+            throw self::invalid($field, $at);
+        }
+    }
+
+    /**
+     * Where a member sits in the body: `$at` and `$field` joined by a dot.
+     */
+    public static function path(string $at, int|string $field): string
+    {
+        return '' === $at ? (string) $field : $at.'.'.$field;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @throws ApiException if the key is missing
+     */
+    private static function member(array $body, string $field, string $at): mixed
+    {
+        if (!array_key_exists($field, $body)) {
+            throw self::invalid($field, $at);
+        }
+
+        return $body[$field];
+    }
+
+    private static function invalid(string $field, string $at): ApiException
+    {
+        return new ApiException(200, 'invalid_response', ['field' => self::path($at, $field)]);
+    }
 }

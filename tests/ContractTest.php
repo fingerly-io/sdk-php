@@ -4,23 +4,38 @@ declare(strict_types=1);
 
 namespace Fingerly\Tests;
 
+use Fingerly\AgentSightingsAnswer;
 use Fingerly\AiAgentId;
 use Fingerly\AiProvider;
 use Fingerly\AiPurpose;
 use Fingerly\AiRuntime;
 use Fingerly\AiVerificationMethod;
 use Fingerly\AiVerificationResult;
+use Fingerly\Anonymity;
 use Fingerly\ApiException;
-use Fingerly\Check;
 use Fingerly\CheckReason;
 use Fingerly\CheckResult;
-use Fingerly\Checks;
 use Fingerly\Client;
 use Fingerly\Confidence;
-use Fingerly\EventTrigger;
+use Fingerly\DeviceKind;
+use Fingerly\Environment;
+use Fingerly\EventFiredSignal;
+use Fingerly\EventObject;
+use Fingerly\EventSignalGroup;
+use Fingerly\EventSignals;
+use Fingerly\EventState;
+use Fingerly\EventVelocityWindow;
+use Fingerly\OperatingSystem;
+use Fingerly\Platform;
+use Fingerly\Refusal;
+use Fingerly\RefusalReason;
+use Fingerly\SdkPlatform;
 use Fingerly\Signal;
+use Fingerly\StateReason;
+use Fingerly\SuspectLevel;
 use Fingerly\VisitorKind;
 use Fingerly\Webhook;
+use Fingerly\WebhookEventType;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,6 +48,12 @@ use PHPUnit\Framework\TestCase;
  */
 final class ContractTest extends TestCase
 {
+    /**
+     * Answers only the browser and native SDKs read: `/identify` for a
+     * publishable key, and `/ingest`. A server SDK never receives them.
+     */
+    private const CLIENT_ONLY = ['IdentifyOut', 'IdentifyLegacyFlat'];
+
     private ?TestServer $server = null;
 
     protected function tearDown(): void
@@ -60,204 +81,217 @@ final class ContractTest extends TestCase
                 $name.' is stale; run `composer contract:sync`',
             );
         }
+        self::assertSame(2, self::json('fixtures.json')['schema'], 'the fixtures are not the grouped event shape');
     }
 
-    public function testReadsEveryEventFixture(): void
+    /**
+     * Every response fixture is read through the SDK path that receives it,
+     * and each event object is written back from its typed properties and
+     * compared with the fixture, so a key this SDK drops or misreads fails
+     * here.
+     */
+    public function testReadsEveryResponseFixture(): void
     {
-        $fixtures = self::fixturesFor('SDKEventOut');
-        self::assertNotEmpty($fixtures, 'the snapshot records no event fixtures');
+        $responses = self::json('fixtures.json')['responses'];
+        self::assertNotEmpty($responses);
+        $read = 0;
 
-        foreach ($fixtures as $fixture) {
-            $this->serve($fixture);
-            $event = $this->client()->events->get('req_1');
+        foreach ($responses as $fixture) {
+            $name = $fixture['name'];
             $body = $fixture['body'];
 
-            self::assertSame($body['request_id'], $event->requestId, $fixture['name']);
-            self::assertSame($body['visitor_id'], $event->visitorId, $fixture['name']);
-            self::assertSame($body['project_id'] ?? null, $event->projectId, $fixture['name']);
+            switch ($fixture['schema']) {
+                case 'EventReadOut':
+                    $this->serve($fixture);
+                    $result = $this->client()->events->get('req_1');
+                    self::assertEventIs($body['event'], $result->event, $name);
+                    self::assertSame($body['has_document'], $result->hasDocument, $name);
+                    self::assertSame($body['consumed_at'], self::time($result->consumedAt), $name);
+                    self::assertSame($body['document'], $result->document, $name);
+                    self::assertSame($body, $result->raw, $name);
 
-            // A fixture without a score must not decode as zero.
-            if (!array_key_exists('suspect_score', $body) || null === $body['suspect_score']) {
-                self::assertFalse($event->isScored(), $fixture['name'].' decoded an unscored event as a number');
-                self::assertNull($event->suspectScore, $fixture['name']);
-            } else {
-                self::assertSame($body['suspect_score'], $event->suspectScore, $fixture['name']);
+                    break;
+
+                case 'EventListOut':
+                    $this->serve($fixture);
+                    $page = $this->client()->events->list();
+                    self::assertSame($body['page'], $page->page, $name);
+                    self::assertSame($body['page_size'], $page->pageSize, $name);
+                    self::assertCount(count($body['rows']), $page->rows, $name);
+                    foreach ($page->rows as $index => $row) {
+                        self::assertEventIs($body['rows'][$index], $row, $name.' row '.$index);
+                    }
+
+                    break;
+
+                case 'EventObject':
+                    self::assertEventIs($body, EventObject::fromArray($body), $name);
+
+                    break;
+
+                case 'IdentifyBackendOut':
+                    // A backend calling /identify directly gets the event
+                    // object; a replay of an answer with no verdict gets null.
+                    if (null === $body['event']) {
+                        self::assertTrue($body['duplicate'], $name);
+                    } else {
+                        self::assertEventIs($body['event'], EventObject::fromArray($body['event'], 'event'), $name);
+                    }
+
+                    break;
+
+                case 'WebhookEnvelope':
+                    $delivery = Webhook::parse(json_encode($body, \JSON_THROW_ON_ERROR));
+                    self::assertSame($body['type'], $delivery->type, $name);
+                    self::assertSame($body['id'], $delivery->id, $name);
+                    if (WebhookEventType::IDENTIFICATION_REFUSED === $body['type']) {
+                        self::assertInstanceOf(Refusal::class, $delivery->data, $name);
+                        self::assertSame($body['data'], $delivery->data->raw, $name);
+                        self::assertSame($body['data']['request_id'], $delivery->data->requestId, $name);
+                    } else {
+                        self::assertInstanceOf(EventObject::class, $delivery->data, $name);
+                        self::assertEventIs($body['data'], $delivery->data, $name);
+                    }
+
+                    break;
+
+                case 'AgentSightingsOut':
+                    $answer = AgentSightingsAnswer::fromArray($body);
+                    self::assertSame($body['rules_version'], $answer->rulesVersion, $name);
+                    self::assertCount(count($body['items']), $answer->items, $name);
+
+                    break;
+
+                case 'ErrorResponse':
+                    $this->serve($fixture);
+
+                    try {
+                        $this->client()->events->get('req_1');
+                        self::fail($name.' should have failed');
+                    } catch (ApiException $e) {
+                        self::assertSame($fixture['status'], $e->getStatus(), $name);
+                        self::assertSame($body['error']['code'] ?? null, $e->getErrorCode(), $name);
+                        self::assertSame($body['request_id'] ?? null, $e->getRequestId(), $name);
+                    }
+
+                    break;
+
+                default:
+                    self::assertContains($fixture['schema'], self::CLIENT_ONLY, $name.' has a schema this test does not read');
+                    self::assertStringStartsWith('identify_', $name);
             }
-
-            // The archived submission stays opaque rather than becoming a
-            // second public contract.
-            self::assertSame(
-                isset($body['document']),
-                null !== $event->document,
-                $fixture['name'],
-            );
-            // Whatever this build did not model is still reachable.
-            self::assertSame($body, $event->raw, $fixture['name']);
-
-            self::assertSame($body['visitor_kind'] ?? null, $event->visitorKind, $fixture['name']);
-            // ai is absent on every row that is not an AI agent.
-            self::assertSame(isset($body['ai']), null !== $event->ai, $fixture['name']);
-            // checks, visitor and velocity are optional: absent stays null.
-            self::assertSame(isset($body['checks']), null !== $event->checks, $fixture['name']);
-            self::assertSame(isset($body['visitor']), null !== $event->visitor, $fixture['name']);
-            self::assertSame(isset($body['velocity']), null !== $event->velocity, $fixture['name']);
+            ++$read;
         }
-    }
 
-    public function testReadsTheAiAgentFixture(): void
-    {
-        $this->serve(self::fixtureNamed('ai_agent'));
-        $event = $this->client()->events->get('req_1');
-
-        self::assertSame(VisitorKind::AI_BOT, $event->visitorKind);
-        self::assertNotNull($event->ai);
-        self::assertSame(AiAgentId::CHATGPT_USER, $event->ai->id);
-        self::assertSame('ChatGPT-User', $event->ai->name);
-        self::assertSame(AiProvider::OPENAI, $event->ai->provider);
-        self::assertSame('OpenAI', $event->ai->providerName);
-        self::assertSame(AiPurpose::USER_FETCH, $event->ai->purpose);
-        self::assertSame(AiRuntime::PROVIDER_CLOUD, $event->ai->runtime);
-        self::assertTrue($event->ai->declared);
-        self::assertSame(AiVerificationMethod::NONE, $event->ai->verification->method);
-        self::assertSame(AiVerificationResult::NOT_ATTEMPTED, $event->ai->verification->result);
+        self::assertSame(count($responses), $read);
     }
 
     /**
-     * An agent that did not name itself carries no identifier and no
-     * provider identifier, only the display text.
+     * A newer server can add a key, a signal group and an enum value; this
+     * build reads all three and loses none of them.
      */
-    public function testReadsAnUndeclaredAgentWithoutIdOrProvider(): void
+    public function testReadsTheForwardCompatFixture(): void
     {
-        $fixture = self::fixtureNamed('ai_agent');
-        unset($fixture['body']['ai']['id'], $fixture['body']['ai']['provider']);
-        $fixture['body']['ai']['name'] = 'AI agent';
-        $fixture['body']['ai']['provider_name'] = 'Unknown';
-        $fixture['body']['ai']['runtime'] = AiRuntime::USER_DEVICE;
-        $fixture['body']['ai']['declared'] = false;
-        $this->serve($fixture);
+        $body = self::fixtureNamed('forward_compat')['body'];
+        $event = EventObject::fromArray($body);
 
-        $event = $this->client()->events->get('req_1');
+        self::assertSame(['added' => 'later'], $event->raw['future_key']);
+        self::assertSame('future_kind', $event->visitor->kind);
+        self::assertNotContains($event->visitor->kind, VisitorKind::ALL);
+        self::assertSame(Anonymity::NONE, $event->network?->anonymity);
 
-        self::assertNotNull($event->ai);
-        self::assertNull($event->ai->id);
-        self::assertNull($event->ai->provider);
-        self::assertSame('AI agent', $event->ai->name);
-        self::assertSame('Unknown', $event->ai->providerName);
-        self::assertFalse($event->ai->declared);
+        $signals = $event->signals;
+        self::assertNotNull($signals);
+        self::assertSame(['future_group'], array_keys($signals->others));
+        self::assertEquals(
+            new EventSignalGroup(CheckResult::FOUND, Confidence::HIGH, false, null, [new EventFiredSignal('future_signal', 0, Confidence::HIGH)]),
+            $signals->get('future_group'),
+        );
+        self::assertArrayHasKey('future_group', $signals->all());
+        self::assertSame(CheckResult::NOT_FOUND, $signals->tor?->result);
     }
 
-    /**
-     * The agent and provider constants are exactly the closed sets the
-     * contract declares, in its order, so an agent the server adds turns this
-     * red until its constant exists.
-     */
-    public function testAiIdentifierConstantsMatchTheContract(): void
+    /** `risk` and `signals` are null on an unscored event, never a zero score. */
+    public function testReadsAnUnscoredEvent(): void
     {
-        $openApi = self::json('openapi.json');
-        $agent = $openApi['components']['schemas']['AIAgentOut']['properties'] ?? null;
-        self::assertIsArray($agent);
+        $event = EventObject::fromArray(self::fixtureNamed('event_unscored')['body']);
 
-        self::assertSame($agent['id']['enum'] ?? null, AiAgentId::ALL);
-        self::assertSame($agent['provider']['enum'] ?? null, AiProvider::ALL);
-
-        $filters = [];
-        foreach ($openApi['paths']['/api/v1/events']['get']['parameters'] ?? [] as $parameter) {
-            $filters[$parameter['name']] = $parameter['schema']['enum'] ?? null;
-        }
-        self::assertSame($filters['ai_agent'] ?? null, AiAgentId::ALL);
-        self::assertSame($filters['ai_provider'] ?? null, AiProvider::ALL);
+        self::assertFalse($event->isScored());
+        self::assertNull($event->risk);
+        self::assertNull($event->signals);
     }
 
-    public function testReadsAnEventWithoutAi(): void
+    public function testReadsAnUnidentifiableEvent(): void
     {
-        $fixture = self::fixtureNamed('event');
-        self::assertArrayNotHasKey('ai', $fixture['body']);
+        $event = EventObject::fromArray(self::fixtureNamed('event_unidentifiable')['body']);
 
-        $this->serve($fixture);
+        self::assertFalse($event->visitor->identifiable);
+        self::assertNull($event->visitor->id);
+        self::assertSame(0, $event->visitor->confidence);
+        self::assertNull($event->velocity?->minutes5->events);
+        self::assertSame(VisitorKind::AI_BOT, $event->visitor->kind);
 
-        self::assertNull($this->client()->events->get('req_1')->ai);
+        $ai = $event->visitor->ai;
+        self::assertNotNull($ai);
+        self::assertSame(AiAgentId::CHATGPT_USER, $ai->id);
+        self::assertSame(AiProvider::OPENAI, $ai->provider);
+        self::assertSame(AiPurpose::USER_FETCH, $ai->purpose);
+        self::assertSame(AiRuntime::PROVIDER_CLOUD, $ai->runtime);
+        self::assertTrue($ai->declared);
+        self::assertSame(AiVerificationMethod::IP_LIST, $ai->verification->method);
+        self::assertSame(AiVerificationResult::PASS, $ai->verification->result);
     }
 
-    public function testReadsAiValuesThisSdkDoesNotKnow(): void
+    /** A group the event did not record is null; a group that ran is an entry. */
+    public function testReadsGroupsTheEventDidNotRecord(): void
     {
-        $fixture = self::fixtureNamed('ai_agent');
-        $fixture['body']['visitor_kind'] = 'future_kind';
-        $fixture['body']['ai']['id'] = 'future-agent';
-        $fixture['body']['ai']['provider'] = 'future-provider';
-        $fixture['body']['ai']['purpose'] = 'future_purpose';
-        $fixture['body']['ai']['runtime'] = 'future_runtime';
-        $fixture['body']['ai']['verification'] = ['method' => 'future_method', 'result' => 'future_result'];
-        $this->serve($fixture);
+        $signals = EventObject::fromArray(self::fixtureNamed('event_outside_platform')['body'])->signals;
+        self::assertNotNull($signals);
 
-        $event = $this->client()->events->get('req_1');
-
-        self::assertSame('future_kind', $event->visitorKind);
-        self::assertNotNull($event->ai);
-        self::assertSame('future-agent', $event->ai->id);
-        self::assertSame('future-provider', $event->ai->provider);
-        self::assertSame('future_purpose', $event->ai->purpose);
-        self::assertSame('future_runtime', $event->ai->runtime);
-        self::assertSame('future_method', $event->ai->verification->method);
-        self::assertSame('future_result', $event->ai->verification->result);
-    }
-
-    public function testReadsEveryPageFixture(): void
-    {
-        $fixtures = self::fixturesFor('SDKEventsOut');
-        self::assertNotEmpty($fixtures, 'the snapshot records no page fixtures');
-
-        foreach ($fixtures as $fixture) {
-            $this->serve($fixture);
-            $page = $this->client()->events->list();
-            $body = $fixture['body'];
-
-            self::assertSame($body['page'], $page->page, $fixture['name']);
-            self::assertSame($body['page_size'], $page->pageSize, $fixture['name']);
-            self::assertCount(count($body['rows']), $page->rows, $fixture['name']);
-
-            foreach ($page->rows as $index => $row) {
-                self::assertSame($body['rows'][$index]['request_id'], $row->requestId, $fixture['name']);
-                self::assertSame($body['rows'][$index]['project_id'] ?? null, $row->projectId, $fixture['name']);
-            }
+        $recorded = array_keys($signals->all());
+        self::assertNotEmpty($recorded);
+        self::assertLessThan(36, count($recorded));
+        foreach (array_keys(EventSignals::FIELDS) as $group) {
+            self::assertSame(in_array($group, $recorded, true), null !== $signals->get($group), $group);
         }
     }
 
-    public function testMapsEveryErrorFixture(): void
+    /** Events stored under the old instrumentation names answer with the new ones. */
+    public function testReadsTheInstrumentationGroupUnderItsName(): void
     {
-        $fixtures = self::fixturesFor('ErrorResponse');
-        self::assertNotEmpty($fixtures, 'the snapshot records no error fixtures');
+        $signals = EventObject::fromArray(self::fixtureNamed('event_stored_old_names')['body'])->signals;
+        self::assertNotNull($signals);
 
-        foreach ($fixtures as $fixture) {
-            $this->serve($fixture);
+        $group = $signals->instrumentationDetected;
+        self::assertNotNull($group);
+        self::assertSame($group, $signals->get(Signal::INSTRUMENTATION_DETECTED));
+        self::assertSame(CheckResult::FOUND, $group->result);
+        self::assertSame(Signal::INSTRUMENTATION, $group->fired[0]->signal);
+        self::assertSame([], $signals->others);
+    }
 
-            try {
-                $this->client()->events->get('req_1');
-                self::fail($fixture['name'].' should have failed');
-            } catch (ApiException $e) {
-                self::assertSame($fixture['status'], $e->getStatus(), $fixture['name']);
-                self::assertSame($fixture['body']['error']['code'] ?? null, $e->getErrorCode(), $fixture['name']);
-                self::assertSame($fixture['body']['request_id'] ?? null, $e->getRequestId(), $fixture['name']);
-            }
+    public function testRefusesAMalformedGroup(): void
+    {
+        $fixture = self::fixtureNamed('event_read');
+        $fixture['body']['event']['signals']['vpn'] = 'found';
+        $this->serve($fixture);
+
+        try {
+            $this->client()->events->get('req_1');
+            self::fail('a group that is not an object was read');
+        } catch (ApiException $e) {
+            self::assertSame('invalid_response', $e->getErrorCode());
+            self::assertSame(['field' => 'event.signals.vpn'], $e->getDetails());
         }
     }
 
     /**
-     * The retryable failure is recognised from the fixture the server records
-     * for it, not from a status alone.
+     * The missing-event failure is recognised from the fixture the server
+     * records for it, not from a status alone.
      */
-    public function testRecognisesTheNotFoundFixtureAsRetryable(): void
+    public function testRecognisesTheNotFoundFixture(): void
     {
-        $found = null;
-        foreach (self::fixturesFor('ErrorResponse') as $fixture) {
-            if (404 === $fixture['status']) {
-                $found = $fixture;
-
-                break;
-            }
-        }
-        self::assertNotNull($found, 'the snapshot records no 404 fixture');
-
-        $this->serve($found);
+        $this->serve(self::fixtureNamed('not_found'));
 
         try {
             $this->client()->events->get('req_1');
@@ -308,6 +342,92 @@ final class ContractTest extends TestCase
         self::assertTrue(Webhook::verify(...$arguments + ['tolerance' => 600]));
     }
 
+    /**
+     * One typed property per group the server scores, keyed by the same wire
+     * keys, so a group the server adds fails here until this SDK names it.
+     */
+    public function testSignalFieldsAreExactlyTheServerGroups(): void
+    {
+        $groups = self::json('fixtures.json')['groups'];
+        self::assertIsArray($groups);
+        self::assertCount(36, $groups);
+
+        self::assertSame($groups, array_keys(EventSignals::FIELDS), 'EventSignals::FIELDS is not in catalogue order');
+        self::assertEqualsCanonicalizing($groups, self::schema('EventSignals')['required'] ?? null);
+        self::assertSame([], array_values(array_diff($groups, Signal::ALL)), 'a group has no Signal constant');
+
+        $properties = [];
+        foreach ((new \ReflectionClass(EventSignals::class))->getProperties() as $property) {
+            $type = $property->getType();
+            if ($type instanceof \ReflectionNamedType && EventSignalGroup::class === $type->getName()) {
+                $properties[] = $property->getName();
+            }
+        }
+        self::assertSame(array_values(EventSignals::FIELDS), $properties);
+
+        // Each property is the camel-cased group key.
+        foreach (EventSignals::FIELDS as $group => $property) {
+            self::assertSame(lcfirst(str_replace('_', '', ucwords($group, '_'))), $property, $group);
+        }
+    }
+
+    /**
+     * The API document's closed sets are the constants this SDK names, so a
+     * value the server adds turns this red until its constant exists.
+     */
+    public function testEnumsMatchTheConstants(): void
+    {
+        $fired = self::schema('EventFiredSignal')['properties'];
+        $group = self::schema('EventSignalGroup')['properties'];
+        $event = self::schema('EventObject')['properties'];
+        $visitor = self::schema('EventVisitor')['properties'];
+        $device = self::schema('EventDevice')['properties'];
+        $ai = self::schema('EventAI')['properties'];
+
+        self::assertEqualsCanonicalizing(
+            Signal::ALL,
+            array_values(array_unique([...$fired['signal']['enum'], ...self::json('fixtures.json')['groups']])),
+        );
+        self::assertSame(Confidence::ALL, self::values($fired['confidence']));
+        self::assertSame(CheckResult::ALL, self::values($group['result']));
+        self::assertSame(Confidence::ALL, self::values($group['confidence']));
+        self::assertSame(CheckReason::ALL, self::values($group['reason']));
+
+        self::assertSame(StateReason::ALL, self::values($event['state_reason']));
+        self::assertSame(Environment::ALL, self::values($event['environment']));
+        self::assertSame([], array_values(array_diff(self::values($event['state']), EventState::ALL)));
+        self::assertSame(SuspectLevel::ALL, self::values(self::schema('EventRisk')['properties']['level']));
+        self::assertSame(Anonymity::ALL, self::values(self::schema('EventNetwork')['properties']['anonymity']));
+        self::assertSame(Platform::ALL, self::values($device['platform']));
+        self::assertSame(DeviceKind::ALL, self::values($device['kind']));
+        self::assertSame(OperatingSystem::ALL, self::values($device['os']));
+        self::assertSame(SdkPlatform::ALL, self::values(self::schema('EventSDK')['properties']['platform']));
+        self::assertSame([], array_values(array_diff(self::values($visitor['kind']), VisitorKind::ALL)));
+        self::assertSame(
+            [],
+            array_values(array_diff(self::values(self::schema('Refusal')['properties']['reason']), RefusalReason::ALL)),
+        );
+
+        self::assertSame(AiAgentId::ALL, self::values($ai['id']));
+        self::assertSame(AiProvider::ALL, self::values($ai['provider']));
+        self::assertSame(AiPurpose::ALL, self::values($ai['purpose']));
+        self::assertSame(AiRuntime::ALL, self::values($ai['runtime']));
+        $verification = self::schema('EventAIVerification')['properties'];
+        self::assertSame(AiVerificationMethod::ALL, self::values($verification['method']));
+        self::assertSame(AiVerificationResult::ALL, self::values($verification['result']));
+
+        $agent = self::schema('AIAgentOut')['properties'];
+        self::assertSame(AiAgentId::ALL, self::values($agent['id']));
+        self::assertSame(AiProvider::ALL, self::values($agent['provider']));
+
+        $filters = [];
+        foreach (self::json('openapi.json')['paths']['/api/v1/events']['get']['parameters'] ?? [] as $parameter) {
+            $filters[$parameter['name']] = $parameter['schema']['enum'] ?? null;
+        }
+        self::assertSame($filters['ai_agent'] ?? null, AiAgentId::ALL);
+        self::assertSame($filters['ai_provider'] ?? null, AiProvider::ALL);
+    }
+
     public function testOpenApiRetiresSupplementAndDeferredToken(): void
     {
         $openApi = self::json('openapi.json');
@@ -320,245 +440,166 @@ final class ContractTest extends TestCase
         $schemas = $openApi['components']['schemas'] ?? [];
         self::assertIsArray($schemas);
         self::assertArrayNotHasKey('SupplementOut', $schemas);
-        $identifyProps = $schemas['IdentifyOut']['properties'] ?? [];
-        self::assertIsArray($identifyProps);
-        self::assertArrayNotHasKey('deferred_token', $identifyProps);
-        $eventProps = $schemas['SDKEventOut']['properties'] ?? [];
-        self::assertIsArray($eventProps);
-        self::assertArrayHasKey('reason', $eventProps);
-    }
-
-    public function testDecodesUnidentifiableEventAndAllV3TriggerSignals(): void
-    {
-        self::assertSame('attestation_downgrade', EventTrigger::SIGNAL_ATTESTATION_DOWNGRADE);
-        self::assertSame('probe_errors', EventTrigger::SIGNAL_PROBE_ERRORS);
-        self::assertSame('fetch_metadata_missing', EventTrigger::SIGNAL_FETCH_METADATA_MISSING);
-        self::assertContains(EventTrigger::SIGNAL_ATTESTATION_DOWNGRADE, EventTrigger::V3_SIGNALS);
-        self::assertContains(EventTrigger::SIGNAL_PROBE_ERRORS, EventTrigger::V3_SIGNALS);
-        self::assertContains(EventTrigger::SIGNAL_FETCH_METADATA_MISSING, EventTrigger::V3_SIGNALS);
-        self::assertSame('web_ticket_missing', EventTrigger::SIGNAL_WEB_TICKET_MISSING);
-        self::assertSame('web_ticket_invalid', EventTrigger::SIGNAL_WEB_TICKET_INVALID);
-        self::assertContains(EventTrigger::SIGNAL_WEB_TICKET_MISSING, EventTrigger::V3_SIGNALS);
-        self::assertContains(EventTrigger::SIGNAL_WEB_TICKET_INVALID, EventTrigger::V3_SIGNALS);
-
-        $triggers = [];
-        foreach (EventTrigger::V3_SIGNALS as $signal) {
-            $triggers[] = [
-                'signal' => $signal,
-                'weight' => 15,
-                'confidence' => 'high',
-            ];
-        }
-
-        $this->serve([
-            'status' => 200,
-            'body' => [
-                'request_id' => '0199a963-e400-7000-8000-000000000099',
-                'visitor_id' => '',
-                'occurred_at' => '2026-09-17T12:00:00Z',
-                'state' => 'unavailable',
-                'reason' => 'enrichment_unavailable',
-                'environment' => 'production',
-                'platform' => 'android',
-                'sdk_platform' => 'android',
-                'sdk_version' => '0.3.0',
-                'suspect_score' => 75,
-                'suspect_level' => 'high',
-                'triggers' => $triggers,
-                'has_document' => false,
-            ],
-        ]);
-
-        $event = $this->client()->events->get('0199a963-e400-7000-8000-000000000099');
-
-        self::assertSame('', $event->visitorId);
-        self::assertSame('unavailable', $event->state);
-        self::assertSame('enrichment_unavailable', $event->reason);
-        self::assertSame(
-            EventTrigger::V3_SIGNALS,
-            array_map(static fn (EventTrigger $t): string => $t->signal, $event->triggers),
-        );
-    }
-
-    public function testReadsTheChecksFixture(): void
-    {
-        $this->serve(self::fixtureNamed('event_checks'));
-        $event = $this->client()->events->get('req_1');
-
-        $checks = $event->checks;
-        self::assertNotNull($checks);
-        self::assertSame([], $checks->others);
-
-        self::assertEquals(new Check(CheckResult::NOT_FOUND), $checks->tor);
-        self::assertEquals(new Check(CheckResult::NOT_FOUND, partial: true), $checks->residentialProxy);
-        self::assertEquals(new Check(CheckResult::FOUND, confidence: Confidence::HIGH), $checks->vpn);
-        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NO_HISTORY), $checks->deviceFarm);
-        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NOT_IN_REPORT), $checks->browserTampering);
-        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::NOT_SUPPORTED), $checks->developerTools);
-        self::assertEquals(new Check(CheckResult::NOT_CHECKED, reason: CheckReason::LEARNING), $checks->highActivity);
-        // A group the event carries no answer for stays null.
-        self::assertNull($checks->bot);
-        self::assertNull($checks->get(Signal::BOT));
-        self::assertSame($checks->vpn, $checks->get(Signal::VPN));
-        self::assertSame(
-            [Signal::TOR, Signal::BROWSER_TAMPERING, Signal::DEVELOPER_TOOLS, Signal::DEVICE_FARM,
-                Signal::RESIDENTIAL_PROXY, Signal::HIGH_ACTIVITY, Signal::VPN],
-            array_keys($checks->all()),
-        );
-
-        $visitor = $event->visitor;
-        self::assertNotNull($visitor);
-        self::assertSame('2026-09-15T08:30:00.123+00:00', $visitor->firstSeenAt->format('Y-m-d\TH:i:s.vP'));
-        self::assertNotNull($visitor->lastSeenAt);
-        self::assertSame('2026-09-17T11:00:00.000+00:00', $visitor->lastSeenAt->format('Y-m-d\TH:i:s.vP'));
-
-        $velocity = $event->velocity;
-        self::assertNotNull($velocity);
-        self::assertNotNull($velocity->events);
-        self::assertSame([1, 3, 12], [$velocity->events->minutes5, $velocity->events->hours1, $velocity->events->hours24]);
-        self::assertNotNull($velocity->ipEvents);
-        self::assertSame([2, 7, 40], [$velocity->ipEvents->minutes5, $velocity->ipEvents->hours1, $velocity->ipEvents->hours24]);
-        self::assertNotNull($velocity->distinctNetworks);
-        self::assertSame([1, 2, 3], [$velocity->distinctNetworks->minutes5, $velocity->distinctNetworks->hours1, $velocity->distinctNetworks->hours24]);
-        self::assertNotNull($velocity->distinctCountries);
-        self::assertSame([1, 1, 2], [$velocity->distinctCountries->minutes5, $velocity->distinctCountries->hours1, $velocity->distinctCountries->hours24]);
-
-        self::assertEquals(
-            [
-                new EventTrigger(Signal::VPN_PUBLIC, 20, Confidence::HIGH, Signal::VPN),
-                new EventTrigger(Signal::VPN_MOBILE, 10, Confidence::MEDIUM, Signal::VPN),
-            ],
-            $event->triggers,
-        );
+        self::assertArrayNotHasKey('deferred_token', $schemas['IdentifyOut']['properties'] ?? []);
     }
 
     /**
-     * One typed property per group the server scores, keyed by the same wire
-     * keys, so a group the server adds fails here until this SDK names it.
+     * Asserts that the typed event, written back to the wire from its
+     * properties, is the fixture without the keys this build does not know,
+     * and that those keys are still in `raw`.
+     *
+     * @param array<string, mixed> $body
      */
-    public function testChecksFieldsAreExactlyTheServerGroups(): void
+    private static function assertEventIs(array $body, EventObject $event, string $name): void
     {
-        $groups = self::json('fixtures.json')['groups'];
-        self::assertIsArray($groups);
-        self::assertCount(36, $groups);
+        $known = array_intersect_key($body, array_flip([
+            'request_id', 'project_id', 'occurred_at', 'environment', 'origin', 'tag', 'state', 'state_reason',
+            'page', 'visitor', 'risk', 'signals', 'device', 'sdk', 'network', 'velocity',
+        ]));
+        self::assertSame(self::sorted($known), self::sorted(self::wire($event)), $name);
+        self::assertSame($body, $event->raw, $name);
+    }
 
-        self::assertEqualsCanonicalizing($groups, array_keys(Checks::FIELDS));
-        self::assertSame($groups, array_keys(Checks::FIELDS), 'Checks::FIELDS is not in catalogue order');
-        self::assertSame([], array_values(array_diff($groups, Signal::ALL)), 'a group has no Signal constant');
-
-        $properties = [];
-        foreach ((new \ReflectionClass(Checks::class))->getProperties() as $property) {
-            $type = $property->getType();
-            if ($type instanceof \ReflectionNamedType && Check::class === $type->getName()) {
-                $properties[] = $property->getName();
+    /**
+     * An event object back in its wire shape, built only from typed
+     * properties.
+     *
+     * @return array<string, mixed>
+     */
+    private static function wire(EventObject $event): array
+    {
+        $ai = $event->visitor->ai;
+        $signals = null;
+        if (null !== $event->signals) {
+            $signals = array_fill_keys(array_keys(EventSignals::FIELDS), null);
+            foreach ($event->signals->all() as $group => $entry) {
+                $signals[$group] = [
+                    'result' => $entry->result,
+                    'confidence' => $entry->confidence,
+                    'partial' => $entry->partial,
+                    'reason' => $entry->reason,
+                    'fired' => array_map(static fn (EventFiredSignal $fired): array => [
+                        'signal' => $fired->signal,
+                        'weight' => $fired->weight,
+                        'confidence' => $fired->confidence,
+                    ], $entry->fired),
+                ];
             }
         }
-        self::assertSame(array_values(Checks::FIELDS), $properties);
+        $window = static fn (EventVelocityWindow $window): array => [
+            'events' => $window->events,
+            'ip_events' => $window->ipEvents,
+            'distinct_networks' => $window->distinctNetworks,
+            'distinct_countries' => $window->distinctCountries,
+        ];
+        $network = $event->network;
 
-        // Each property is the camel-cased group key.
-        foreach (Checks::FIELDS as $group => $property) {
-            self::assertSame(lcfirst(str_replace('_', '', ucwords($group, '_'))), $property, $group);
-        }
+        return [
+            'request_id' => $event->requestId,
+            'project_id' => $event->projectId,
+            'occurred_at' => self::time($event->occurredAt),
+            'environment' => $event->environment,
+            'origin' => $event->origin,
+            'tag' => $event->tag,
+            'state' => $event->state,
+            'state_reason' => $event->stateReason,
+            'page' => null === $event->page ? null : ['host' => $event->page->host, 'path' => $event->page->path],
+            'visitor' => [
+                'id' => $event->visitor->id,
+                'kind' => $event->visitor->kind,
+                'identifiable' => $event->visitor->identifiable,
+                'is_new' => $event->visitor->isNew,
+                'confidence' => $event->visitor->confidence,
+                'first_seen_at' => self::time($event->visitor->firstSeenAt),
+                'last_seen_at' => self::time($event->visitor->lastSeenAt),
+                'ai' => null === $ai ? null : [
+                    'id' => $ai->id,
+                    'name' => $ai->name,
+                    'provider' => $ai->provider,
+                    'provider_name' => $ai->providerName,
+                    'purpose' => $ai->purpose,
+                    'runtime' => $ai->runtime,
+                    'declared' => $ai->declared,
+                    'verification' => ['method' => $ai->verification->method, 'result' => $ai->verification->result],
+                ],
+            ],
+            'risk' => null === $event->risk ? null : [
+                'score' => $event->risk->score,
+                'level' => $event->risk->level,
+                'threshold' => $event->risk->threshold,
+            ],
+            'signals' => $signals,
+            'device' => [
+                'platform' => $event->device->platform,
+                'kind' => $event->device->kind,
+                'os' => $event->device->os,
+                'agent' => null === $event->device->agent ? null : [
+                    'name' => $event->device->agent->name,
+                    'version' => $event->device->agent->version,
+                ],
+            ],
+            'sdk' => ['platform' => $event->sdk->platform, 'version' => $event->sdk->version, 'key_id' => $event->sdk->keyId],
+            'network' => null === $network ? null : [
+                'ip_network' => $network->ipNetwork,
+                'asn' => null === $network->asn ? null : ['number' => $network->asn->number, 'name' => $network->asn->name],
+                'location' => null === $network->location ? null : [
+                    'country_code' => $network->location->countryCode,
+                    'country_name' => $network->location->countryName,
+                ],
+                'anonymity' => $network->anonymity,
+            ],
+            'velocity' => null === $event->velocity ? null : [
+                'minutes_5' => $window($event->velocity->minutes5),
+                'hours_1' => $window($event->velocity->hours1),
+                'hours_24' => $window($event->velocity->hours24),
+            ],
+        ];
+    }
+
+    /** A time as the API writes it: UTC with milliseconds. */
+    private static function time(?\DateTimeImmutable $time): ?string
+    {
+        return $time?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
     }
 
     /**
-     * The API document's closed sets for a trigger and a check are the
-     * constants this SDK names: every raw signal and group is a `Signal`, the
-     * groups are exactly the `Checks` properties, and the results and
-     * confidences are `CheckResult` and `Confidence`.
+     * An object's keys sorted at every depth, so two objects compare without
+     * regard to key order; lists keep their order.
      */
-    public function testTriggerAndCheckEnumsMatchTheConstants(): void
+    private static function sorted(mixed $value): mixed
     {
-        $schemas = self::json('openapi.json')['components']['schemas'] ?? null;
-        self::assertIsArray($schemas);
-        $trigger = $schemas['EventTriggerOut']['properties'] ?? null;
-        $check = $schemas['CheckOut']['properties'] ?? null;
-        self::assertIsArray($trigger);
-        self::assertIsArray($check);
-
-        $signals = $trigger['signal']['enum'] ?? null;
-        $groups = $trigger['group']['enum'] ?? null;
-        self::assertIsArray($signals);
-        self::assertIsArray($groups);
-        self::assertSame($groups, array_keys(Checks::FIELDS));
-        self::assertEqualsCanonicalizing(Signal::ALL, array_values(array_unique([...$signals, ...$groups])));
-
-        self::assertSame(CheckResult::ALL, $check['result']['enum'] ?? null);
-        self::assertSame(Confidence::ALL, $check['confidence']['enum'] ?? null);
-        self::assertSame(Confidence::ALL, $trigger['confidence']['enum'] ?? null);
-    }
-
-    public function testKeepsAnUnknownGroupAndReason(): void
-    {
-        $fixture = self::fixtureNamed('event_checks');
-        $fixture['body']['checks']['a_group_added_later'] = ['result' => 'found', 'confidence' => 'low'];
-        $fixture['body']['checks']['vpn'] = ['result' => 'not_checked', 'reason' => 'a_reason_added_later'];
-        $fixture['body']['checks']['tor'] = ['result' => 'a_result_added_later'];
-        $this->serve($fixture);
-
-        $checks = $this->client()->events->get('req_1')->checks;
-        self::assertNotNull($checks);
-
-        $later = new Check(CheckResult::FOUND, confidence: Confidence::LOW);
-        self::assertEquals(['a_group_added_later' => $later], $checks->others);
-        self::assertEquals($later, $checks->get('a_group_added_later'));
-        self::assertArrayHasKey('a_group_added_later', $checks->all());
-
-        self::assertNotNull($checks->vpn);
-        self::assertSame(CheckResult::NOT_CHECKED, $checks->vpn->result);
-        self::assertSame('a_reason_added_later', $checks->vpn->reason);
-        self::assertNotContains($checks->vpn->reason, CheckReason::ALL);
-        self::assertNotNull($checks->tor);
-        self::assertSame('a_result_added_later', $checks->tor->result);
-    }
-
-    public function testReadsAnEventWithoutTheNewFields(): void
-    {
-        $fixture = self::fixtureNamed('event_checks');
-        unset($fixture['body']['checks'], $fixture['body']['visitor'], $fixture['body']['velocity']);
-        $fixture['body']['triggers'] = [['signal' => 'vpn', 'weight' => 20, 'confidence' => 'high']];
-        $this->serve($fixture);
-
-        $event = $this->client()->events->get('req_1');
-        self::assertNull($event->checks);
-        self::assertNull($event->visitor);
-        self::assertNull($event->velocity);
-        self::assertNull($event->triggers[0]->group);
-    }
-
-    public function testReadsPartialVisitorAndVelocity(): void
-    {
-        $fixture = self::fixtureNamed('event_checks');
-        unset(
-            $fixture['body']['visitor']['last_seen_at'],
-            $fixture['body']['velocity']['ip_events'],
-            $fixture['body']['velocity']['distinct_networks'],
-            $fixture['body']['velocity']['distinct_countries'],
-        );
-        $this->serve($fixture);
-
-        $event = $this->client()->events->get('req_1');
-        self::assertNotNull($event->visitor);
-        self::assertNull($event->visitor->lastSeenAt);
-        self::assertNotNull($event->velocity);
-        self::assertNotNull($event->velocity->events);
-        self::assertNull($event->velocity->ipEvents);
-        self::assertNull($event->velocity->distinctNetworks);
-        self::assertNull($event->velocity->distinctCountries);
-    }
-
-    public function testRefusesAMalformedCheck(): void
-    {
-        $fixture = self::fixtureNamed('event_checks');
-        $fixture['body']['checks']['vpn'] = 'found';
-        $this->serve($fixture);
-
-        try {
-            $this->client()->events->get('req_1');
-            self::fail('a check that is not an object was read');
-        } catch (ApiException $e) {
-            self::assertSame('invalid_response', $e->getErrorCode());
+        if (!is_array($value)) {
+            return $value;
         }
+        $value = array_map(self::sorted(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
+    }
+
+    /**
+     * The values of an enum schema, without the null of a nullable one.
+     *
+     * @param array<string, mixed> $property
+     *
+     * @return list<mixed>
+     */
+    private static function values(array $property): array
+    {
+        self::assertIsArray($property['enum'] ?? null);
+
+        return array_values(array_filter($property['enum'], static fn ($value): bool => null !== $value));
+    }
+
+    /** @return array<string, mixed> */
+    private static function schema(string $name): array
+    {
+        $schema = self::json('openapi.json')['components']['schemas'][$name] ?? null;
+        self::assertIsArray($schema, 'the API document has no schema '.$name);
+
+        return $schema;
     }
 
     private static function contractDir(): string
@@ -573,19 +614,6 @@ final class ContractTest extends TestCase
         self::assertIsString($raw);
 
         return json_decode($raw, true, 64, \JSON_THROW_ON_ERROR);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private static function fixturesFor(string $schema): array
-    {
-        $matching = [];
-        foreach (self::json('fixtures.json')['responses'] as $fixture) {
-            if ($fixture['schema'] === $schema) {
-                $matching[] = $fixture;
-            }
-        }
-
-        return $matching;
     }
 
     /** @return array<string, mixed> */

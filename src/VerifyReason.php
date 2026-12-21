@@ -24,10 +24,10 @@ final class VerifyReason
     /** The event's tag is not exactly the `tag` asked for. */
     public const TAG_MISMATCH = 'tag_mismatch';
 
-    /** The submission resolved to no visitor (`visitorId` is `''`). */
+    /** The event's visitor is not identifiable (`visitor->identifiable` is false). */
     public const UNIDENTIFIABLE = 'unidentifiable';
 
-    /** The event has no suspect score. */
+    /** The event was not scored (`risk` is null). */
     public const UNSCORED = 'unscored';
 
     /** Another call already consumed the event. */

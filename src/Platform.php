@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * The scoring profile an event was scored under: `Event::$platform`.
+ * What an event was scored as: `EventDevice::$platform`.
  *
- * `Event::$sdkPlatform` is what the SDK called itself and is not limited to
+ * `EventSdk::$platform` is what the SDK called itself and is not limited to
  * these.
  */
 final class Platform

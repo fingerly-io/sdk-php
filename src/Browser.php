@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * The browsers `Event::$agent` can name. That field also names apps,
+ * The browsers `EventDeviceAgent::$name` can name. That field also names apps,
  * crawlers, AI agents and tools, so it is not a closed set: compare with
  * these and let any other value through.
  */

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** What the fingerprint was taken on: `Event::$deviceKind`. */
+/** What the fingerprint was taken on: `EventDevice::$kind`. */
 final class DeviceKind
 {
     public const DESKTOP = 'desktop';

@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Identifiers `EventTrigger::$signal` (signals), `EventTrigger::$group` and the keys of `Event::$checks` (signal groups) can hold.
+ * Identifiers `EventFiredSignal::$signal` (signals) and the keys of
+ * `EventObject::$signals` (signal groups) can hold.
  *
- * Each trigger carries the raw signal, such as `vpn_public`, with the group it
- * was scored under beside it, such as `vpn`. Many groups share a signal's
- * name, so each identifier is here once, and a group check reads `$group`:
- * `Signal::VPN === $trigger->group`.
+ * Each group, such as `vpn`, lists the raw signals that counted in it, such as
+ * `vpn_public`. Many groups share a signal's name, so each identifier is here
+ * once: `$event->signals?->get(Signal::VPN)` reads a group, and
+ * `Signal::VPN_PUBLIC === $fired->signal` compares a signal.
  *
  * Like every constant class in this package, each constant is the wire string
- * itself, so `Signal::VPN_PUBLIC === $trigger->signal` compares strings, and
- * the field stays a string: a signal the server adds later still arrives, and
- * is only missing from `ALL`.
+ * itself, and the field stays a string: a signal the server adds later still
+ * arrives, and is only missing from `ALL`.
  */
 final class Signal
 {
@@ -72,7 +72,7 @@ final class Signal
     public const APP_CLONER = 'app_cloner';
     public const JAILBREAK = 'jailbreak';
     public const SIMULATOR = 'simulator';
-    public const FRIDA = 'frida';
+    public const INSTRUMENTATION = 'instrumentation';
     public const MITM_ATTACK = 'mitm_attack';
     public const ACTIVE_CALL = 'active_call';
     public const ATTESTATION_MISSING = 'attestation_missing';
@@ -101,7 +101,7 @@ final class Signal
     public const JAILBROKEN_DEVICE = 'jailbroken_device';
     public const ROOTED_DEVICE = 'rooted_device';
     public const CLONED_APP = 'cloned_app';
-    public const FRIDA_DETECTED = 'frida_detected';
+    public const INSTRUMENTATION_DETECTED = 'instrumentation_detected';
     public const BROWSER_TAMPERING = 'browser_tampering';
     public const BOT = 'bot';
     public const INCOGNITO_MODE = 'incognito_mode';
@@ -154,7 +154,7 @@ final class Signal
         self::APP_CLONER,
         self::JAILBREAK,
         self::SIMULATOR,
-        self::FRIDA,
+        self::INSTRUMENTATION,
         self::MITM_ATTACK,
         self::ACTIVE_CALL,
         self::ATTESTATION_MISSING,
@@ -181,7 +181,7 @@ final class Signal
         self::JAILBROKEN_DEVICE,
         self::ROOTED_DEVICE,
         self::CLONED_APP,
-        self::FRIDA_DETECTED,
+        self::INSTRUMENTATION_DETECTED,
         self::BROWSER_TAMPERING,
         self::BOT,
         self::INCOGNITO_MODE,

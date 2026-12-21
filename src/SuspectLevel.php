@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * `Event::$suspectLevel`, and the `level` of identification webhooks: the
- * score, banded.
+ * `EventRisk::$level`: the score, banded against the project's threshold.
  *
  * Each constant is the wire string itself, so
- * `SuspectLevel::HIGH === $event->suspectLevel` compares strings.
+ * `SuspectLevel::HIGH === $event->risk?->level` compares strings.
  */
 final class SuspectLevel
 {

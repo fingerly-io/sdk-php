@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * The SDKs `Event::$sdkPlatform` can name. It is finer than the scoring
- * profile in `Event::$platform`: a Flutter app on iOS is scored as iOS.
+ * The SDKs `EventSdk::$platform` can name. It is finer than
+ * `EventDevice::$platform`: a Flutter app on iOS is scored as iOS.
  */
 final class SdkPlatform
 {

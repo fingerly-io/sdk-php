@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * `Event::$state`: enriched, or unavailable when the network lookup could not
+ * `EventObject::$state`: enriched, or unavailable when the network lookup could not
  * run. `PENDING` is accepted and not yet written; an event read answers it as
  * a pending `ApiException` rather than as an event.
  */

@@ -10,7 +10,7 @@ use Fingerly\AiPurpose;
 use Fingerly\AiRuntime;
 use Fingerly\AiVerificationMethod;
 use Fingerly\AiVerificationResult;
-use Fingerly\AnonymityNetwork;
+use Fingerly\Anonymity;
 use Fingerly\AttestationState;
 use Fingerly\AttestationStatus;
 use Fingerly\AttestSkippedReason;
@@ -21,9 +21,8 @@ use Fingerly\CheckResult;
 use Fingerly\Confidence;
 use Fingerly\DeviceKind;
 use Fingerly\Environment;
-use Fingerly\Event;
+use Fingerly\EventObject;
 use Fingerly\EventState;
-use Fingerly\EventTrigger;
 use Fingerly\EventVerification;
 use Fingerly\OperatingSystem;
 use Fingerly\Platform;
@@ -32,6 +31,7 @@ use Fingerly\RefusalReason;
 use Fingerly\RiskSource;
 use Fingerly\SdkPlatform;
 use Fingerly\Signal;
+use Fingerly\StateReason;
 use Fingerly\SuspectLevel;
 use Fingerly\VerifyReason;
 use Fingerly\VisitorKind;
@@ -126,14 +126,14 @@ final class EnumsTest extends TestCase
             'fingerprint_suppressed', 'identity_obfuscated', 'privacy_settings', 'embedded_web_view',
             'remote_control',
             'emulator', 'root_apps', 'bootloader_unlocked', 'app_cloner', 'jailbreak', 'simulator',
-            'frida', 'mitm_attack',
+            'instrumentation', 'mitm_attack',
             'active_call', 'attestation_missing', 'attestation_downgrade', 'repeated_reinstall',
             'device_activity_high', 'device_activity_very_high', 'play_device_integrity_failed',
             'play_app_unrecognized', 'attestation_failed', 'report_incomplete', 'probe_errors',
             'custom_root_ca', 'secondary_user_profile', 'private_profile',
             'datacenter_proxy', 'vpn', 'ip_blocklist', 'ip_reputation', 'network_anomaly',
             'location_spoofing', 'ios_simulator', 'android_emulator', 'jailbroken_device',
-            'rooted_device', 'cloned_app', 'frida_detected', 'browser_tampering', 'bot',
+            'rooted_device', 'cloned_app', 'instrumentation_detected', 'browser_tampering', 'bot',
             'incognito_mode',
         ]];
 
@@ -171,7 +171,12 @@ final class EnumsTest extends TestCase
 
         yield 'Platform' => [Platform::class, ['web', 'android', 'ios']];
 
-        yield 'AnonymityNetwork' => [AnonymityNetwork::class, ['tor', 'relay', 'vpn', 'proxy', 'hosting']];
+        yield 'Anonymity' => [Anonymity::class, ['tor', 'relay', 'vpn', 'proxy', 'hosting', 'none']];
+
+        yield 'StateReason' => [StateReason::class, [
+            'no-ip-database', 'client-address-unusable', 'ip-database-not-loaded', 'ip-database-record-unreadable',
+            'no-enricher-configured', 'unknown',
+        ]];
 
         yield 'DeviceKind' => [DeviceKind::class, ['desktop', 'mobile', 'tablet', 'server']];
 
@@ -220,29 +225,41 @@ final class EnumsTest extends TestCase
 
     public function testConstantsCompareIdenticalToDecodedFields(): void
     {
-        $trigger = EventTrigger::listFrom([['signal' => 'fingerprint_suppressed', 'weight' => 6, 'confidence' => 'high']])[0];
+        $event = EventObject::fromArray(Fixtures::contractBody('event_web'));
+        $bot = $event->signals?->get(Signal::BOT);
+        self::assertNotNull($bot);
 
-        self::assertSame(Signal::FINGERPRINT_SUPPRESSED, $trigger->signal);
-        self::assertSame(Confidence::HIGH, $trigger->confidence);
-
-        $event = Event::fromArray([
-            'request_id' => 'r', 'visitor_id' => 'v', 'occurred_at' => '2026-01-02T03:04:05Z',
-            'state' => 'enriched', 'environment' => 'production', 'platform' => 'web',
-            'sdk_platform' => 'web', 'sdk_version' => '1.0.0', 'suspect_score' => 80,
-            'suspect_level' => 'high', 'triggers' => [],
-        ]);
-        self::assertSame(SuspectLevel::HIGH, $event->suspectLevel);
+        self::assertSame(CheckResult::FOUND, $bot->result);
+        self::assertSame(Signal::AUTOMATION, $bot->fired[0]->signal);
+        self::assertSame(SuspectLevel::LOW, $event->risk?->level);
         self::assertSame(EventState::ENRICHED, $event->state);
         self::assertSame(Environment::PRODUCTION, $event->environment);
-        self::assertSame(Platform::WEB, $event->platform);
+        self::assertSame(Platform::WEB, $event->device->platform);
+        self::assertSame(SdkPlatform::WEB, $event->sdk->platform);
+        self::assertSame(DeviceKind::DESKTOP, $event->device->kind);
+        self::assertSame(OperatingSystem::MACOS, $event->device->os);
+        self::assertSame(Browser::CHROME, $event->device->agent?->name);
+        self::assertSame(Anonymity::NONE, $event->network?->anonymity);
+        self::assertSame(VisitorKind::HUMAN, $event->visitor->kind);
+
+        $unavailable = EventObject::fromArray(Fixtures::contractBody('event_unavailable'));
+        self::assertSame(EventState::UNAVAILABLE, $unavailable->state);
+        self::assertSame(StateReason::IP_DATABASE_NOT_LOADED, $unavailable->stateReason);
     }
 
     public function testAnUnknownValueArrivesUnchanged(): void
     {
-        $trigger = EventTrigger::listFrom([['signal' => 'a_signal_added_later', 'weight' => 1]])[0];
+        $body = Fixtures::contractBody('event_web');
+        $body['state_reason'] = 'a_reason_added_later';
+        $body['network']['anonymity'] = 'an_anonymity_added_later';
+        $body['signals']['bot']['fired'][0]['signal'] = 'a_signal_added_later';
+        $event = EventObject::fromArray($body);
 
-        self::assertSame('a_signal_added_later', $trigger->signal);
-        self::assertNotContains($trigger->signal, Signal::ALL);
+        self::assertSame('a_reason_added_later', $event->stateReason);
+        self::assertNotContains($event->stateReason, StateReason::ALL);
+        self::assertSame('an_anonymity_added_later', $event->network?->anonymity);
+        self::assertSame('a_signal_added_later', $event->signals?->bot?->fired[0]->signal);
+        self::assertNotContains('a_signal_added_later', Signal::ALL);
     }
 
     public function testTheModelConstantsAreTheSameStrings(): void
@@ -253,12 +270,6 @@ final class EnumsTest extends TestCase
                 self::assertSame(self::constant(VerifyReason::class, substr($name, 7)), $value);
             }
         }
-        foreach (self::declared(EventTrigger::class) as $name => $value) {
-            if (str_starts_with($name, 'SIGNAL_')) {
-                self::assertSame(self::constant(Signal::class, substr($name, 7)), $value);
-            }
-        }
-        self::assertSame([], array_values(array_diff(EventTrigger::V3_SIGNALS, Signal::ALL)));
     }
 
     /**

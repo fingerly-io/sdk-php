@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * One group's answer on one event: `Check::$result`. The API can add values,
+ * One group's answer on one event: `EventSignalGroup::$result`. The API can add values,
  * so keep a default branch.
  *
  * A string rather than a nullable boolean, because a null is falsy and would
@@ -13,13 +13,13 @@ namespace Fingerly;
  */
 final class CheckResult
 {
-    /** The group fired: the event's triggers hold at least one of its signals. */
+    /** At least one signal of the group counts: `EventSignalGroup::$fired` is not empty. */
     public const FOUND = 'found';
 
-    /** At least one signal of the group ran and none fired. It does not prove absence. */
+    /** The group ran and no signal of it counts. It does not prove absence. */
     public const NOT_FOUND = 'not_found';
 
-    /** No signal of the group could run on this event; `Check::$reason` says why. */
+    /** No signal of the group could run on this event; `EventSignalGroup::$reason` says why. */
     public const NOT_CHECKED = 'not_checked';
 
     /** Every result, in the order listed. */

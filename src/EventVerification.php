@@ -23,10 +23,10 @@ final class EventVerification
     /** The event's tag is not exactly the `tag` asked for. */
     public const REASON_TAG_MISMATCH = VerifyReason::TAG_MISMATCH;
 
-    /** The submission resolved to no visitor (`visitorId` is `''`). */
+    /** The event's visitor is not identifiable (`visitor->identifiable` is false). */
     public const REASON_UNIDENTIFIABLE = VerifyReason::UNIDENTIFIABLE;
 
-    /** The event has no suspect score. */
+    /** The event was not scored (`risk` is null). */
     public const REASON_UNSCORED = VerifyReason::UNSCORED;
 
     /** Another call already consumed the event. */
@@ -43,13 +43,13 @@ final class EventVerification
     ];
 
     /**
-     * @param bool       $ok     true when every check passed
-     * @param string     $reason one of the {@see VerifyReason} constants, or `''` when `$ok`
-     * @param null|Event $event  the event read; null only for `not_found`
+     * @param bool             $ok     true when every check passed
+     * @param string           $reason one of the {@see VerifyReason} constants, or `''` when `$ok`
+     * @param null|EventObject $event  the event read; null only for `not_found`
      */
     public function __construct(
         public readonly bool $ok,
         public readonly string $reason,
-        public readonly ?Event $event,
+        public readonly ?EventObject $event,
     ) {}
 }

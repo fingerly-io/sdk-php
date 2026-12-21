@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** How sure a detection is: `EventTrigger::$confidence`. */
+/** How sure a signal is: `EventFiredSignal::$confidence` and `EventSignalGroup::$confidence`, lowest to highest. */
 final class Confidence
 {
     public const LOW = 'low';

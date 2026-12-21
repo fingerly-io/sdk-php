@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** Whether an {@see AiAgent}'s claimed identity was confirmed, and by which check. */
+/** Whether an AI agent's claimed identity was confirmed, and by which check: `EventAi::$verification` and `AiAgent::$verification`. */
 final class AiVerification
 {
     /**

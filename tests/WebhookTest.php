@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Fingerly\Tests;
 
 use Fingerly\ApiException;
+use Fingerly\EventObject;
 use Fingerly\FingerlyException;
+use Fingerly\RateLimitScope;
+use Fingerly\Refusal;
+use Fingerly\RefusalReason;
 use Fingerly\Webhook;
+use Fingerly\WebhookEventType;
 use Fingerly\WebhookException;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Webhook signature verification.
+ * Webhook signature verification and delivery parsing.
  *
  * @internal
  */
@@ -172,24 +177,79 @@ final class WebhookTest extends TestCase
         ));
     }
 
-    /** The envelope decodes, and data stays raw so a new event type needs no upgrade. */
+    /** The envelope decodes, and data of a type this SDK does not type stays raw, so a new event type needs no upgrade. */
     public function testDecodesTheDeliveryEnvelope(): void
     {
         $event = Webhook::parse(json_encode([
             'id' => 'evt_1',
-            'type' => 'identification.completed',
+            'type' => WebhookEventType::BILLING_STATUS_CHANGED,
             'version' => 1,
             'organization_id' => 'org_1',
             'environment' => 'production',
             'created_at' => '2026-09-18T08:00:00Z',
-            'data' => ['request_id' => 'req_1', 'invented_later' => true],
+            'data' => ['status' => 'active', 'invented_later' => true],
         ], \JSON_THROW_ON_ERROR));
 
         self::assertSame('evt_1', $event->id);
-        self::assertSame('identification.completed', $event->type);
+        self::assertSame(WebhookEventType::BILLING_STATUS_CHANGED, $event->type);
         self::assertSame(1, $event->version);
-        self::assertSame('req_1', $event->data['request_id']);
+        self::assertIsArray($event->data);
+        self::assertSame('active', $event->data['status']);
         self::assertTrue($event->data['invented_later']);
+    }
+
+    /** Both identification webhooks carry the event object, as the event read answers it. */
+    public function testTypesTheIdentificationWebhooksAsTheEventObject(): void
+    {
+        foreach (['webhook_completed' => WebhookEventType::IDENTIFICATION_COMPLETED, 'webhook_suspect' => WebhookEventType::VISITOR_SUSPECT] as $name => $type) {
+            $body = Fixtures::contractBody($name);
+            $event = Webhook::parse(json_encode($body, \JSON_THROW_ON_ERROR));
+
+            self::assertSame($type, $event->type, $name);
+            self::assertInstanceOf(EventObject::class, $event->data, $name);
+            self::assertSame($body['data']['request_id'], $event->data->requestId, $name);
+            self::assertSame($body['data']['visitor']['identifiable'], $event->data->visitor->identifiable, $name);
+            self::assertSame($body['data']['risk']['score'] ?? null, $event->data->risk?->score, $name);
+            self::assertSame($body['data'], $event->data->raw, $name);
+            self::assertSame($body, $event->raw, $name);
+        }
+    }
+
+    public function testTypesTheRefusedWebhookAsARefusal(): void
+    {
+        $body = Fixtures::contractBody('webhook_refused');
+        $event = Webhook::parse(json_encode($body, \JSON_THROW_ON_ERROR));
+
+        self::assertSame(WebhookEventType::IDENTIFICATION_REFUSED, $event->type);
+        self::assertInstanceOf(Refusal::class, $event->data);
+        self::assertSame(RefusalReason::RATE_LIMITED, $event->data->reason);
+        self::assertSame(429, $event->data->status);
+        self::assertSame(1, $event->data->retryAfterSeconds);
+        self::assertSame(RateLimitScope::KEY, $event->data->scope);
+        self::assertSame(2, $event->data->suppressed);
+        self::assertSame($body['data']['sdk_key_id'], $event->data->sdkKeyId);
+        self::assertSame($body['data']['project_id'], $event->data->projectId);
+    }
+
+    /** A typed payload that is not the shape its type promises is a webhook error naming the field. */
+    public function testRefusesATypedPayloadOfTheWrongShape(): void
+    {
+        $completed = Fixtures::contractBody('webhook_completed');
+        unset($completed['data']['visitor']);
+        $refused = Fixtures::contractBody('webhook_refused');
+        $refused['data']['status'] = '429';
+
+        foreach ([
+            'The webhook payload has no valid "data.visitor" field' => $completed,
+            'The webhook payload has no valid "data.status" field' => $refused,
+        ] as $message => $body) {
+            try {
+                Webhook::parse(json_encode($body, \JSON_THROW_ON_ERROR));
+                self::fail($message);
+            } catch (WebhookException $e) {
+                self::assertSame($message, $e->getMessage());
+            }
+        }
     }
 
     /**

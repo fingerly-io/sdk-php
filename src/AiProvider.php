@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Which company operates an AI agent: `AiAgent::$provider`, and the
+ * Which company operates an AI agent: `EventAi::$provider` and `AiAgent::$provider`, and the
  * `ai_provider` filter of `Events::list()`. Compare with these, never with
- * `AiAgent::$providerName`, which is display text. The API can add values, so
+ * the agent's `providerName`, which is display text. The API can add values, so
  * keep a default branch.
  */
 final class AiProvider

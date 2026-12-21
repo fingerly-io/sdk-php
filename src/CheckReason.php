@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * Why a group was not checked: `Check::$reason`, set only when the result is
+ * Why a group was not checked: `EventSignalGroup::$reason`, set only when the result is
  * {@see CheckResult::NOT_CHECKED}. The API can add reasons, so keep a default
  * branch; an unknown reason still arrives as its string.
  */

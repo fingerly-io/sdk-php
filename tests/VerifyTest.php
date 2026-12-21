@@ -20,6 +20,15 @@ final class VerifyTest extends TestCase
 {
     private const CONSUMED = '{"request_id":"req_1","consumed_at":"2026-11-17T10:00:00Z","first":true}';
 
+    /** Marks a key {@see self::event()} removes. */
+    private const UNSET = "\0unset";
+
+    /** The visitor of an event that identified no one. */
+    private const UNIDENTIFIABLE = [
+        'id' => null, 'kind' => 'human', 'identifiable' => false, 'is_new' => false, 'confidence' => 0,
+        'first_seen_at' => null, 'last_seen_at' => null, 'ai' => null,
+    ];
+
     private ?TestServer $server = null;
 
     protected function tearDown(): void
@@ -152,7 +161,7 @@ final class VerifyTest extends TestCase
         self::assertTrue($result->ok);
         self::assertSame('', $result->reason);
         self::assertNotNull($result->event);
-        self::assertSame('vis_1', $result->event->visitorId);
+        self::assertSame('vis_1', $result->event->visitor->id);
 
         $requests = $this->server()->requests();
         self::assertCount(2, $requests);
@@ -223,7 +232,9 @@ final class VerifyTest extends TestCase
 
         yield 'impossible date' => [['occurred_at' => '2026-02-30T10:00:00Z'], [], EventVerification::REASON_TOO_OLD];
 
-        yield 'missing time' => [['occurred_at' => null], [], EventVerification::REASON_TOO_OLD];
+        yield 'missing time' => [['occurred_at' => self::UNSET], [], EventVerification::REASON_TOO_OLD];
+
+        yield 'null time' => [['occurred_at' => null], [], EventVerification::REASON_TOO_OLD];
 
         yield 'tag mismatch' => [['tag' => 'login'], ['tag' => 'checkout'], EventVerification::REASON_TAG_MISMATCH];
 
@@ -231,25 +242,23 @@ final class VerifyTest extends TestCase
 
         yield 'tag is exact' => [['tag' => 'Checkout'], ['tag' => 'checkout'], EventVerification::REASON_TAG_MISMATCH];
 
-        yield 'unidentifiable' => [['visitor_id' => ''], [], EventVerification::REASON_UNIDENTIFIABLE];
+        yield 'unidentifiable' => [['visitor' => self::UNIDENTIFIABLE], [], EventVerification::REASON_UNIDENTIFIABLE];
 
-        yield 'missing visitor' => [['visitor_id' => null], [], EventVerification::REASON_UNIDENTIFIABLE];
-
-        yield 'unscored' => [['suspect_score' => null, 'suspect_level' => null], [], EventVerification::REASON_UNSCORED];
+        yield 'unscored' => [['risk' => null, 'signals' => null], [], EventVerification::REASON_UNSCORED];
 
         yield 'old beats tag, visitor and score' => [
-            ['occurred_at' => self::ago(400), 'visitor_id' => '', 'suspect_score' => null],
+            ['occurred_at' => self::ago(400), 'visitor' => self::UNIDENTIFIABLE, 'risk' => null],
             ['tag' => 'checkout'],
             EventVerification::REASON_TOO_OLD,
         ];
 
         yield 'tag beats visitor and score' => [
-            ['visitor_id' => '', 'suspect_score' => null],
+            ['tag' => null, 'visitor' => self::UNIDENTIFIABLE, 'risk' => null],
             ['tag' => 'checkout'],
             EventVerification::REASON_TAG_MISMATCH,
         ];
 
-        yield 'visitor beats score' => [['visitor_id' => '', 'suspect_score' => null], [], EventVerification::REASON_UNIDENTIFIABLE];
+        yield 'visitor beats score' => [['visitor' => self::UNIDENTIFIABLE, 'risk' => null], [], EventVerification::REASON_UNIDENTIFIABLE];
     }
 
     public function testVerifyDefaultMaxAgeAcceptsARecentEvent(): void
@@ -269,7 +278,7 @@ final class VerifyTest extends TestCase
     /** Verify never judges the score's value or level: that is the caller's policy. */
     public function testVerifyIgnoresTheScoreValue(): void
     {
-        $this->server = TestServer::always(200, self::event(['suspect_score' => 95, 'suspect_level' => 'high']));
+        $this->server = TestServer::always(200, self::event(['risk' => ['score' => 95, 'level' => 'high', 'threshold' => 40]]));
 
         self::assertTrue($this->client()->events->verify('req_1', ['consume' => false])->ok);
     }
@@ -423,25 +432,25 @@ final class VerifyTest extends TestCase
     }
 
     /**
-     * A recent, identifiable, scored event, with fields replaced or, when
-     * null, removed.
+     * The read of a recent, identifiable, scored event, with keys of the
+     * event object replaced or, given {@see self::UNSET}, removed.
      *
      * @param array<string, mixed> $fields
      */
     private static function event(array $fields = []): string
     {
-        /** @var array<string, mixed> $body */
-        $body = json_decode(Fixtures::event(), true, 32, \JSON_THROW_ON_ERROR);
-        $body['occurred_at'] = self::ago(5);
+        $event = Fixtures::eventObject();
+        $event['occurred_at'] = self::ago(5);
+        $event['tag'] = null;
         foreach ($fields as $name => $value) {
-            if (null === $value && 'suspect_score' !== $name && 'suspect_level' !== $name) {
-                unset($body[$name]);
+            if (self::UNSET === $value) {
+                unset($event[$name]);
             } else {
-                $body[$name] = $value;
+                $event[$name] = $value;
             }
         }
 
-        return json_encode($body, \JSON_THROW_ON_ERROR);
+        return json_encode(Fixtures::eventRead($event), \JSON_THROW_ON_ERROR);
     }
 
     private static function error(int $status, string $code): string

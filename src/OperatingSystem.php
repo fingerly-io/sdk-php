@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Fingerly;
 
 /**
- * The operating systems `Event::$os` can name, without a release.
+ * The operating systems `EventDevice::$os` can name, without a release.
  */
 final class OperatingSystem
 {

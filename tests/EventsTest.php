@@ -10,6 +10,7 @@ use Fingerly\AiPurpose;
 use Fingerly\ApiException;
 use Fingerly\Client;
 use Fingerly\ConfigurationException;
+use Fingerly\SuspectLevel;
 use Fingerly\VisitorKind;
 use PHPUnit\Framework\TestCase;
 
@@ -31,14 +32,20 @@ final class EventsTest extends TestCase
     public function testReadsOneEvent(): void
     {
         $this->server = TestServer::always(200, Fixtures::event());
-        $event = $this->client()->events->get('req_1');
+        $read = $this->client()->events->get('req_1');
+        $event = $read->event;
 
         self::assertSame('req_1', $event->requestId);
-        self::assertSame('vis_1', $event->visitorId);
-        self::assertSame(12, $event->suspectScore);
+        self::assertSame('vis_1', $event->visitor->id);
+        self::assertTrue($event->visitor->identifiable);
+        self::assertNotNull($event->risk);
+        self::assertSame(12, $event->risk->score);
         self::assertTrue($event->isScored());
-        self::assertSame('low', $event->suspectLevel);
-        self::assertSame('2026-09-18T08:00:00+00:00', $event->occurredAt->format(\DateTimeInterface::RFC3339));
+        self::assertSame(SuspectLevel::LOW, $event->risk->level);
+        self::assertSame('2026-09-16T09:41:12.482+00:00', $event->occurredAt->format('Y-m-d\TH:i:s.vP'));
+        self::assertFalse($read->hasDocument);
+        self::assertNull($read->consumedAt);
+        self::assertNull($read->document);
     }
 
     /**
@@ -80,53 +87,78 @@ final class EventsTest extends TestCase
     public function testReadsARequestIdThatContainsADot(): void
     {
         $this->server = TestServer::always(200, Fixtures::event('a.b'));
-        $event = $this->client()->events->get('a.b');
+        $event = $this->client()->events->get('a.b')->event;
 
         self::assertSame('a.b', $event->requestId);
         self::assertSame('/api/v1/events/a.b', $this->server()->first()['path']);
     }
 
-    /** null means unscored and must never be read as zero. */
+    /** A null risk means unscored and must never be read as zero. */
     public function testAnUnscoredEventIsNotAZero(): void
     {
         $this->server = TestServer::always(200, Fixtures::event('req_1', null));
-        $event = $this->client()->events->get('req_1');
+        $event = $this->client()->events->get('req_1')->event;
 
-        self::assertNull($event->suspectScore);
+        self::assertNull($event->risk);
         self::assertFalse($event->isScored());
-        self::assertNull($event->suspectLevel);
+        self::assertNull($event->signals);
     }
 
-    /** The project an event belongs to is exposed when the server sends it. */
-    public function testExposesTheProjectAnEventBelongsTo(): void
+    /** The event read carries when the event was consumed and the archived document. */
+    public function testReadsTheKeysBesideTheEvent(): void
     {
-        $body = json_decode(Fixtures::event(), true, 32, \JSON_THROW_ON_ERROR);
-        $body['project_id'] = '0199a963-e400-7000-8000-0000000000a1';
+        $body = Fixtures::eventRead(Fixtures::eventObject());
+        $body['has_document'] = true;
+        $body['consumed_at'] = '2026-09-17T12:01:00.000Z';
+        $body['document'] = ['schema' => 1, 'request_id' => 'req_1'];
         $this->server = TestServer::always(200, json_encode($body, \JSON_THROW_ON_ERROR));
 
-        $event = $this->client()->events->get('req_1');
-        self::assertSame('0199a963-e400-7000-8000-0000000000a1', $event->projectId);
+        $read = $this->client()->events->get('req_1');
+        self::assertTrue($read->hasDocument);
+        self::assertNotNull($read->consumedAt);
+        self::assertSame('2026-09-17T12:01:00.000+00:00', $read->consumedAt->format('Y-m-d\TH:i:s.vP'));
+        self::assertSame(['schema' => 1, 'request_id' => 'req_1'], $read->document);
     }
 
-    /** An older server sends no `project_id`; the event still decodes. */
-    public function testAnEventWithoutAProjectStillDecodes(): void
-    {
-        $this->server = TestServer::always(200, Fixtures::event());
-        $event = $this->client()->events->get('req_1');
-
-        self::assertSame('req_1', $event->requestId);
-        self::assertNull($event->projectId);
-    }
-
-    /** A field the API adds after this build shipped is still reachable. */
+    /** A key the API adds after this build shipped is still reachable, beside the event and inside it. */
     public function testKeepsTheResponseBodyAsItArrived(): void
     {
-        $body = json_decode(Fixtures::event(), true, 32, \JSON_THROW_ON_ERROR);
+        $body = Fixtures::eventRead(Fixtures::eventObject());
         $body['invented_later'] = 'still here';
+        $body['event']['invented_later'] = 'inside too';
         $this->server = TestServer::always(200, json_encode($body, \JSON_THROW_ON_ERROR));
 
-        $event = $this->client()->events->get('req_1');
-        self::assertSame('still here', $event->raw['invented_later']);
+        $read = $this->client()->events->get('req_1');
+        self::assertSame('still here', $read->raw['invented_later']);
+        self::assertSame('inside too', $read->event->raw['invented_later']);
+    }
+
+    /**
+     * Every key of the event object is always sent, so a missing one is a
+     * response this SDK cannot read, named by its full path.
+     */
+    public function testRefusesAnEventWithAMissingKey(): void
+    {
+        foreach (['event.tag', 'event.visitor.is_new', 'event.risk.threshold', 'event.signals.vpn', 'event.velocity.hours_1.ip_events', 'has_document'] as $path) {
+            $body = Fixtures::eventRead(Fixtures::eventObject());
+            $keys = explode('.', $path);
+            $last = array_pop($keys);
+            $member = &$body;
+            foreach ($keys as $key) {
+                $member = &$member[$key];
+            }
+            unset($member[$last], $member);
+            $this->server?->stop();
+            $this->server = TestServer::always(200, json_encode($body, \JSON_THROW_ON_ERROR));
+
+            try {
+                $this->client()->events->get('req_1');
+                self::fail($path.' was not required');
+            } catch (ApiException $e) {
+                self::assertSame('invalid_response', $e->getErrorCode(), $path);
+                self::assertSame(['field' => $path], $e->getDetails(), $path);
+            }
+        }
     }
 
     public function testSendsNoQueryWhenNothingIsFiltered(): void

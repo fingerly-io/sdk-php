@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fingerly;
 
-/** What is behind a submission: `Event::$visitorKind` and `AgentSighting::$visitorKind`. */
+/** What is behind a submission: `EventVisitor::$kind` and `AgentSighting::$visitorKind`. */
 final class VisitorKind
 {
     public const HUMAN = 'human';

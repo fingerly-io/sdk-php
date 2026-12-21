@@ -47,9 +47,9 @@ final class Events
      * @throws TimeoutException
      * @throws ConnectionException
      */
-    public function get(string $requestId): Event
+    public function get(string $requestId): EventRead
     {
-        return Event::fromArray($this->read(self::path($requestId)));
+        return EventRead::fromArray($this->read(self::path($requestId)));
     }
 
     /**
@@ -99,13 +99,13 @@ final class Events
      *    cannot be read. A time in the future passes.
      * 3. `tag_mismatch`: `tag` was given and the event's tag (`''` when it has
      *    none) is not exactly it.
-     * 4. `unidentifiable`: its visitor id is empty.
-     * 5. `unscored`: it has no suspect score.
+     * 4. `unidentifiable`: its visitor is not identifiable.
+     * 5. `unscored`: it was not scored (its `risk` is null).
      * 6. `already_consumed`: consuming it found another call had already done
      *    so. Consumption happens only when `consume` is true and every check
      *    above passed; `not_found` here means the event went in between.
      *
-     * It never looks at the score's value, the level or the triggers: what
+     * It never looks at the score's value, the level or the signals: what
      * they mean for the action is the caller's decision.
      *
      * @param array<string, mixed> $options `max_age_seconds`, a positive integer, 300 when left out;
@@ -146,16 +146,16 @@ final class Events
 
             throw $e;
         }
-        $event = Event::fromArray($body, true);
+        $event = EventRead::fromArray($body, true)->event;
 
-        $occurredAt = self::parseRfc3339($body['occurred_at'] ?? null);
+        $occurredAt = self::parseRfc3339($event->raw['occurred_at'] ?? null);
         if (null === $occurredAt || microtime(true) - $occurredAt > $maxAge) {
             return new EventVerification(false, EventVerification::REASON_TOO_OLD, $event);
         }
         if (null !== $tag && $tag !== ($event->tag ?? '')) {
             return new EventVerification(false, EventVerification::REASON_TAG_MISMATCH, $event);
         }
-        if ('' === $event->visitorId) {
+        if (!$event->visitor->identifiable) {
             return new EventVerification(false, EventVerification::REASON_UNIDENTIFIABLE, $event);
         }
         if (!$event->isScored()) {
@@ -203,7 +203,7 @@ final class Events
      * @throws TimeoutException
      * @throws ConnectionException
      */
-    public function list(array $query = []): EventPage
+    public function list(array $query = []): EventList
     {
         Config::rejectUnknownKeys(array_keys($query), self::LIST_OPTIONS);
 
@@ -236,7 +236,7 @@ final class Events
             $path .= '?'.http_build_query($params, '', '&', \PHP_QUERY_RFC3986);
         }
 
-        return EventPage::fromArray($this->read($path));
+        return EventList::fromArray($this->read($path));
     }
 
     /**
