@@ -100,7 +100,7 @@ final class KeepAliveServer
     public function stop(): void
     {
         if (is_resource($this->process)) {
-            proc_terminate($this->process, \SIGTERM);
+            proc_terminate($this->process);
             proc_close($this->process);
             $this->process = null;
         }

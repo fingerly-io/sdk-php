@@ -441,7 +441,7 @@ final class ProxyHardeningTest extends TestCase
     private function stopRawServer(): void
     {
         if (is_resource($this->rawServer)) {
-            proc_terminate($this->rawServer, \SIGTERM);
+            proc_terminate($this->rawServer);
             proc_close($this->rawServer);
         }
         $this->rawServer = null;
