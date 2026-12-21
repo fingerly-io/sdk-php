@@ -403,10 +403,9 @@ final class ContractTest extends TestCase
         self::assertSame(OperatingSystem::ALL, self::values($device['os']));
         self::assertSame(SdkPlatform::ALL, self::values(self::schema('EventSDK')['properties']['platform']));
         self::assertSame([], array_values(array_diff(self::values($visitor['kind']), VisitorKind::ALL)));
-        self::assertSame(
-            [],
-            array_values(array_diff(self::values(self::schema('Refusal')['properties']['reason']), RefusalReason::ALL)),
-        );
+        // Every refusal reason the API documents has a constant, and no
+        // constant names a reason the API does not send.
+        self::assertEqualsCanonicalizing(RefusalReason::ALL, self::values(self::schema('Refusal')['properties']['reason']));
 
         self::assertSame(AiAgentId::ALL, self::values($ai['id']));
         self::assertSame(AiProvider::ALL, self::values($ai['provider']));
